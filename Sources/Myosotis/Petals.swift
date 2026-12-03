@@ -39,6 +39,12 @@ enum PetalAction {
     case webPDF(paper: Paper?)
     /// A web page rendered by WebKit at a given viewport width, captured whole.
     case webImage(type: ImageType, width: Int)
+    /// An SVG rasterised by WebKit.
+    ///
+    /// `width` in pixels when the size is the point -- an icon slot, a sprite
+    /// sheet. `nil` instead multiplies the drawing's own size by `scale`, which
+    /// is what you want when the SVG was drawn at the size it means.
+    case svgRaster(type: ImageType, width: Int?, scale: Double)
     /// A text document rewritten as another text format.
     case documentText(format: TextOut)
     /// Pages of a PDF as stills.
@@ -243,6 +249,10 @@ enum Ring: Equatable {
             return Self.webConvert
         case (.tools, .web):
             return Self.webTools
+        case (.convert, .vector):
+            return Self.vectorConvert
+        case (.tools, .vector):
+            return Self.vectorTools
         case (.convert, .pdf):
             return Self.pdfConvert
         case (.tools, .pdf):
@@ -588,6 +598,58 @@ enum Ring: Equatable {
               enabled: PDFJobs.canWrite(.html)),
         Petal(label: "TXT", sub: L("plain text"),
               action: .documentText(format: .txt)),
+    ]
+
+    // MARK: Vector drawings
+
+    /// Deliberately the image ring's own formats, in the image ring's own
+    /// order. Someone dragging an SVG is dragging a picture and expects to see
+    /// PNG and JPG, not a vocabulary they have to learn. What is behind the
+    /// petals is different -- WebKit draws it, ImageIO only writes it down --
+    /// and that is nobody's business but this file's.
+    private static let vectorConvert: [Petal] = [
+        Petal(label: "PNG", sub: "2×",
+              action: .svgRaster(type: .png, width: nil, scale: 2),
+              options: [
+                PetalOption(label: "1024 px",
+                            action: .svgRaster(type: .png, width: 1_024, scale: 1)),
+                PetalOption(label: "2048 px",
+                            action: .svgRaster(type: .png, width: 2_048, scale: 1)),
+                PetalOption(label: "512 px",
+                            action: .svgRaster(type: .png, width: 512, scale: 1))]),
+        Petal(label: "JPG", sub: "2×",
+              action: .svgRaster(type: .jpeg, width: nil, scale: 2),
+              options: [
+                PetalOption(label: "1024 px",
+                            action: .svgRaster(type: .jpeg, width: 1_024, scale: 1)),
+                PetalOption(label: "2048 px",
+                            action: .svgRaster(type: .jpeg, width: 2_048, scale: 1))]),
+        Petal(label: "HEIC", sub: "2×",
+              action: .svgRaster(type: .heic, width: nil, scale: 2),
+              enabled: Converter.canWrite(.heic)),
+        Petal(label: "TIFF", sub: "2×",
+              action: .svgRaster(type: .tiff, width: nil, scale: 2)),
+        // Par WebKit aussi, et le dessin y reste vectoriel : un PDF qui ne
+        // pixellise pas quand on zoome.
+        Petal(label: "PDF", sub: L("still vector"),
+              action: .webPDF(paper: nil)),
+    ]
+
+    /// The sizes an icon is actually asked for.
+    private static let vectorTools: [Petal] = [
+        Petal(label: L("Icon size"), sub: "1024 px",
+              action: .svgRaster(type: .png, width: 1_024, scale: 1),
+              options: [
+                PetalOption(label: "512 px",
+                            action: .svgRaster(type: .png, width: 512, scale: 1)),
+                PetalOption(label: "256 px",
+                            action: .svgRaster(type: .png, width: 256, scale: 1)),
+                PetalOption(label: "128 px",
+                            action: .svgRaster(type: .png, width: 128, scale: 1))]),
+        Petal(label: "Retina", sub: "3×",   // nom propre : rien à traduire
+              action: .svgRaster(type: .png, width: nil, scale: 3)),
+        Petal(label: L("Native size"), sub: "1×",
+              action: .svgRaster(type: .png, width: nil, scale: 1)),
     ]
 
     // MARK: Web pages

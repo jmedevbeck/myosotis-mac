@@ -30,6 +30,12 @@ enum WebJobs {
     /// routing a drag, and routing does not happen on the main actor.
     nonisolated static let extensions: Set<String> = ["html", "htm", "xhtml", "webarchive"]
 
+    /// Vector images. ImageIO cannot read SVG -- not a gap in this app, a gap
+    /// in the framework -- and the README has listed it as missing since the
+    /// first version. WebKit has rendered SVG for twenty years, and it is
+    /// already here.
+    nonisolated static let vectorExtensions: Set<String> = ["svg", "svgz"]
+
     // MARK: - Offline
 
     /// Block everything, then allow back the two schemes that live on this
@@ -70,7 +76,7 @@ enum WebJobs {
         let web: WKWebView
         private var waiting: CheckedContinuation<Bool, Never>?
 
-        init(width: Int, height: Int, rules: WKContentRuleList) {
+        init(width: Int, height: Int, rules: WKContentRuleList, opaque: Bool = true) {
             let frame = NSRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
             window = NSWindow(contentRect: frame, styleMask: [.borderless],
                               backing: .buffered, defer: false)
@@ -81,6 +87,9 @@ enum WebJobs {
             let configuration = WKWebViewConfiguration()
             configuration.userContentController.add(rules)
             web = WKWebView(frame: frame, configuration: configuration)
+            // Un SVG sans fond est fait pour se poser sur autre chose : peindre
+            // du blanc dessous détruirait sa principale propriété.
+            if !opaque { web.setValue(false, forKey: "drawsBackground") }
             super.init()
             web.navigationDelegate = self
             window.contentView = web
@@ -138,6 +147,31 @@ enum WebJobs {
             // 40 000 px is where WebKit's own tiling starts to give up. A page
             // past that is cut rather than returned blank.
             return min(max(height, 1), 40_000)
+        }
+
+        /// The drawing's own size, read from the document rather than guessed.
+        func svgSize() async -> CGSize? {
+            let value = try? await web.evaluateJavaScript("""
+                (function () {
+                  var s = document.documentElement;
+                  if (!s) { return null; }
+                  var w = 0, h = 0;
+                  try {
+                    if (s.width && s.width.baseVal) { w = s.width.baseVal.value; }
+                    if (s.height && s.height.baseVal) { h = s.height.baseVal.value; }
+                  } catch (e) {}
+                  if ((!w || !h) && s.viewBox && s.viewBox.baseVal) {
+                    w = s.viewBox.baseVal.width;
+                    h = s.viewBox.baseVal.height;
+                  }
+                  if (!w || !h) {
+                    var r = s.getBoundingClientRect();
+                    w = r.width; h = r.height;
+                  }
+                  return (w > 0 && h > 0) ? [w, h] : null;
+                })()
+                """)
+            return WebJobs.naturalSize(from: value)
         }
 
         func resize(width: Int, height: Int) {
@@ -250,6 +284,69 @@ enum WebJobs {
         return FileManager.default.fileExists(atPath: target.path)
     }
 
+    // MARK: - Vector
+
+    /// An SVG rasterised at a chosen width, or at twice its own size.
+    ///
+    /// Twice, and not once, because an SVG has no pixels: its `width` is a
+    /// drawing instruction, not a resolution. Someone who exports a 64 pt icon
+    /// wants it crisp on the screen they own, and every screen worth the name
+    /// has been 2x for a decade.
+    ///
+    /// Transparency is kept. An SVG with no background is almost always meant
+    /// to sit on something, so painting it white would be destroying the file's
+    /// main property.
+    static func rasterize(_ url: URL, type: ImageType, width: Int?, scale: Double,
+                          to target: URL) async -> URL? {
+        guard let rules = await offlineRuleList() else { return nil }
+        // Loaded small first, only to be asked how big it wants to be.
+        let page = Page(width: 600, height: 600, rules: rules, opaque: false)
+        defer { page.close() }
+        guard await page.load(url) else { return nil }
+
+        guard let natural = await page.svgSize() else { return nil }
+        let pixels = width ?? Int((natural.width * max(scale, 0.1)).rounded())
+        guard pixels > 0, natural.width > 0 else { return nil }
+        let ratio = natural.height / natural.width
+        let points = max(1, pixels)
+        let tall = max(1, Int((Double(points) * ratio).rounded()))
+
+        // The page is sized to the drawing, and the SVG told to fill it, so
+        // there is no margin and no scrollbar in the capture.
+        page.resize(width: points, height: tall)
+        _ = try? await page.web.evaluateJavaScript("""
+            (function () {
+              var s = document.documentElement;
+              if (!s) { return 0; }
+              document.body && (document.body.style.margin = "0");
+              s.setAttribute("width", "100%");
+              s.setAttribute("height", "100%");
+              s.style.display = "block";
+              return 1;
+            })()
+            """)
+        try? await Task.sleep(nanoseconds: 150_000_000)
+
+        let shot = WKSnapshotConfiguration()
+        shot.snapshotWidth = NSNumber(value: points)
+        let image: NSImage? = await withCheckedContinuation { go in
+            page.web.takeSnapshot(with: shot) { image, _ in go.resume(returning: image) }
+        }
+        guard let image else { return nil }
+        return write(image, type: type, to: target)
+    }
+
+    /// How big the drawing says it is: its own width and height when it has
+    /// them, otherwise the `viewBox`, which is the only other thing that
+    /// carries a shape.
+    private static func naturalSize(from value: Any?) -> CGSize? {
+        guard let pair = value as? [Any], pair.count == 2,
+              let width = (pair[0] as? NSNumber)?.doubleValue,
+              let height = (pair[1] as? NSNumber)?.doubleValue,
+              width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
     // MARK: - Image
 
     /// The whole page as one image, at a chosen viewport width.
@@ -275,6 +372,10 @@ enum WebJobs {
             page.web.takeSnapshot(with: shot) { image, _ in go.resume(returning: image) }
         }
         guard let image else { return nil }
+        return write(image, type: type, to: target)
+    }
+
+    private static func write(_ image: NSImage, type: ImageType, to target: URL) -> URL? {
         var proposed = NSRect(origin: .zero, size: image.size)
         guard let cg = image.cgImage(forProposedRect: &proposed, context: nil, hints: nil),
               let destination = CGImageDestinationCreateWithURL(

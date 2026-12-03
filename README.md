@@ -703,6 +703,37 @@ tient. Les deux s'attendent pour toujours. L'autotest a tourné dix minutes sans
 avancer d'une ligne. `runModal` rend la main tout de suite et rappelle plus
 tard : le fil principal reste libre pour faire le travail que le rappel attend.
 
+## SVG
+
+Le SVG était dans la liste des choses pas faites, avec la bonne raison : ImageIO
+ne le lit ni ne l'écrit. Mais c'était la mauvaise question. WebKit dessine du
+SVG depuis vingt ans, et il est déjà dans l'app. Ce qui manquait n'était pas un
+moteur, c'était d'admettre qu'**un SVG n'a pas de taille** : il faut la
+demander.
+
+Il a donc son propre anneau, à côté de celui des images. Et il y arrive par un
+détour qui vaut d'être noté : pour le système, un `.svg` **est** une
+`public.image`. Il tombait donc dans l'anneau image, où ImageIO n'en lisait pas
+un seul. `MediaKind.of` le reconnaît maintenant avant le test d'image.
+
+| Pétale | Ce que ça donne |
+|---|---|
+| PNG 2× · 1024 · 2048 · 512 | la transparence est gardée |
+| JPG 2× · 1024 · 2048 | sur fond blanc, forcément |
+| HEIC 2× · TIFF 2× | |
+| PDF | **toujours vectoriel** — pas une image dans un PDF |
+| Taille d'icône 1024 · 512 · 256 · 128 | la série dont on a besoin pour un jeu d'icônes |
+| Retina 3× · Taille d'origine 1× | |
+
+Les trois tailles d'un même dessin ne s'écrasent pas : le nom porte la largeur.
+
+17 vérifications. Les dimensions exactes à chaque échelle, la proportion gardée
+quand on impose une largeur, un pixel bleu échantillonné là où le dessin est
+peint — ImageIO ne rendrait rien, donc c'est WebKit qu'on mesure —, l'alpha à 0
+là où il n'y a rien, et un PDF fouillé à l'octet pour vérifier qu'il ne contient
+aucune image pixellisée. La pétale dit « toujours vectoriel » ; il faut donc le
+prouver, pas le promettre.
+
 ## L'étagère
 
 ### L'alignement, et pourquoi les lignes tombaient au fond
@@ -1067,7 +1098,7 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `Sources/Myosotis/ImageJobs.swift` | ImageIO |
 | `Sources/Myosotis/AVJobs.swift` | AVFoundation / VideoToolbox / CoreAudio |
 | `Sources/Myosotis/PDFJobs.swift` | CoreGraphics, PDFKit, système de texte d'AppKit |
-| `Sources/Myosotis/WebJobs.swift` | pages web rendues par WebKit, hors écran et hors ligne |
+| `Sources/Myosotis/WebJobs.swift` | pages web et SVG rendus par WebKit, hors écran et hors ligne |
 | `Sources/Myosotis/IconJobs.swift` | `.icns` par iconutil, `.ico` par ImageIO |
 | `Sources/Myosotis/GIFJobs.swift` | GIF animé par ImageIO, depuis vidéo / séquence / images |
 | `Sources/Myosotis/Archives.swift` | extraire et lister, par `ditto` et `tar` |
@@ -1097,13 +1128,11 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 - Fenêtre file d'attente + historique
 - Mode sans glisser (double-tap sur la sélection du Finder)
 - Développement RAW 16 bits (pour l'instant on ré-encode ce que rend ImageIO)
-- SVG : ImageIO ne le lit ni ne l'écrit, il faudrait un autre moteur
 - WEBP en sortie : ImageIO le lit mais ne l'écrit pas, ffmpeg reste nécessaire
 - Outils image de l'original : rogner, dégradé, flèche, lumière, lire le texte,
   masquer les visages
 - Envoi iPhone (AirDrop plutôt que LocalSend sur Mac ?)
 - Roue configurable, apps où la roue reste fermée
-- Anglais (l'UI est en français en dur)
 - Notarisation, .dmg
 
 ## Licence

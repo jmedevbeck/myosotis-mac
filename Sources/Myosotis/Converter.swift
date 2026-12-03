@@ -246,6 +246,20 @@ enum Converter {
                 return await WebJobs.pdf(url, paper: paper, to: target)
             }
 
+        case let .svgRaster(type, width, scale):
+            // Le nom porte la taille quand c'est elle qu'on a demandée : trois
+            // tailles d'un même dessin dans un dossier, « logo (1).png » et
+            // « logo (2).png » ne disent rien de laquelle est laquelle.
+            let suffix = width.map { " \($0)" } ?? ""
+            return await each(urls, verb: width.map { "\($0) px" }
+                                        ?? String(format: "%g×", scale)) { url in
+                let base = url.deletingPathExtension().lastPathComponent
+                let target = self.output(in: destinationDirectory(for: url),
+                                         base: base + suffix, ext: type.ext)
+                return await WebJobs.rasterize(url, type: type, width: width,
+                                               scale: scale, to: target)
+            }
+
         case let .webImage(type, width):
             // The width goes in the name. Three captures of one page at three
             // widths are three different things, and "page (1).png,
