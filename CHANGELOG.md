@@ -16,7 +16,40 @@ mise à jour compare, pas le numéro de version.
 
 ---
 
-## 0.14.4 — build 25
+## Pas encore publié
+
+Rien ne change dans l'app elle-même. Tout est du côté de ce qu'on peut vérifier
+sans me croire sur parole. Aucun de ces trois points ne remplace une
+notarisation par Apple, qui reste le seul vrai palier.
+
+- **Des vérifications publiques.** Il n'y avait aucune intégration continue —
+  l'audit l'avait relevé. Un workflow GitHub compile, lance l'autotest, vérifie
+  les chaînes traduites et passe la page d'animation à `node --check`, sur un
+  runner Apple Silicon, à chaque poussée. « 423 vérifications, 0 échec »
+  demandait jusqu'ici qu'on le croie sur parole ; c'est maintenant constatable.
+  *La CI ne construit pas les releases : le certificat qu'exige le moteur de
+  mise à jour n'existe pas sur un runner, donc une app construite là ne
+  s'installerait chez personne.*
+- **Une empreinte par release.** `tools/release.sh` calcule le SHA-256 du zip et
+  ajoute aux notes de quoi vérifier soi-même : l'empreinte, la commande
+  `shasum`, et la commande `codesign -R=` avec l'exigence exacte que l'app
+  s'applique à elle-même avant d'installer une mise à jour. Avec ce que ça ne
+  prouve pas : un certificat auto-signé que personne ne peut révoquer dit que
+  deux fichiers viennent de la même clé, pas qu'on peut faire confiance à cette
+  clé.
+- **Hardened runtime** (`codesign --options runtime`). Le but n'est pas
+  Gatekeeper, qui s'en moque sans notarisation, mais la **validation des
+  bibliothèques** : une autre app ne peut plus faire charger son code dans ce
+  processus. C'est la porte qui compte pour une app qui porte l'autorisation
+  d'Accessibilité.
+
+Vérifié : drapeau `0x10000(runtime)` présent, l'exigence du moteur de mise à
+jour toujours satisfaite, l'app se lance et ouvre sa fenêtre d'aide — donc la
+WKWebView se crée sans heurter la validation — et aucun plantage.
+
+---
+
+## 0.14.4 — build 25 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.14.4)
 
 Correction des dix constats de l'[audit de sécurité et de qualité](#laudit-du-3-décembre-2026)
 mené sur la 0.14.3. Aucune faille critique n'avait été trouvée ; deux vrais
