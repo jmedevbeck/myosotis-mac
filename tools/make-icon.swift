@@ -90,7 +90,7 @@ func icon(side: CGFloat, bare: Bool, ink: Bool = false) -> NSBitmapImageRep {
         }
     }
 
-    let markSide = box.width * 0.62
+    let markSide = box.width * 0.82
     let rect = NSRect(x: box.midX - markSide/2, y: box.midY - markSide/2,
                       width: markSide, height: markSide)
     // À 16 px, six pétales évidés ne tiennent pas : le trait et le vide qu'il
@@ -100,15 +100,15 @@ func icon(side: CGFloat, bare: Bool, ink: Bool = false) -> NSBitmapImageRep {
     if side <= 20 {
         (ink ? hex("#141A28") : NSColor.white).setFill()
         let c = CGPoint(x: box.midX, y: box.midY)
-        let ring = box.width * 0.26
-        let petal = box.width * 0.10
+        let ring = box.width * 0.33
+        let petal = box.width * 0.125
         for step in 0..<6 {
             let a = CGFloat.pi / 2 + CGFloat(step) / 6 * 2 * .pi
             NSBezierPath(ovalIn: NSRect(x: c.x + cos(a) * ring - petal,
                                         y: c.y + sin(a) * ring - petal,
                                         width: petal * 2, height: petal * 2)).fill()
         }
-        let heart = box.width * 0.085
+        let heart = box.width * 0.105
         NSBezierPath(ovalIn: NSRect(x: c.x - heart, y: c.y - heart,
                                     width: heart * 2, height: heart * 2)).fill()
         NSGraphicsContext.restoreGraphicsState()
@@ -122,7 +122,7 @@ func icon(side: CGFloat, bare: Bool, ink: Bool = false) -> NSBitmapImageRep {
     let art = ink ? inkMark : mark
     // Mesuré en pixels de l'icône : à 16 px, une unité est un pixel. Le but
     // est d'ajouter une fraction de pixel au trait, pas de le noyer.
-    let fatten: CGFloat = side <= 16 ? 0.3 : (side <= 32 ? 0.45 : (side <= 64 ? 0.8 : 0))
+    let fatten: CGFloat = side <= 32 ? 0.25 : (side <= 64 ? 0.5 : 0)
     if fatten > 0 {
         for step in 0..<8 {
             let a = CGFloat(step) / 8 * 2 * .pi
