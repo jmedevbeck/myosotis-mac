@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import ImageIO
 
 /// Video and audio work done with the system frameworks.
@@ -118,6 +119,62 @@ enum AVJobs {
         }
     }
 
+    // MARK: - What AAC will actually accept
+
+    /// AAC's usable bitrate depends on the source, not on the petal. At
+    /// 22 050 Hz mono -- which is what `say` writes, and what a lot of voice
+    /// recordings are -- the encoder refuses anything above 64 kbps, and
+    /// `AVAudioFile(forWriting:)` answers that by failing to open at all. The
+    /// M4A petal asked for 256 kbps, so converting a voice memo to M4A failed
+    /// outright.
+    ///
+    /// Rather than carry a table of my own, ask the encoder: configured with
+    /// the real sample rate and channel count, it lists the rates it will take.
+    /// Keep the best one at or below what was asked for.
+    static func aacBitrate(_ asked: Int, sampleRate: Double, channels: UInt32) -> Int {
+        let wanted = asked > 0 ? asked : 256_000
+        guard sampleRate > 0, channels >= 1 else { return wanted }
+
+        var source = AudioStreamBasicDescription(
+            mSampleRate: sampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 4 * channels, mFramesPerPacket: 1,
+            mBytesPerFrame: 4 * channels, mChannelsPerFrame: channels,
+            mBitsPerChannel: 32, mReserved: 0)
+        var target = AudioStreamBasicDescription(
+            mSampleRate: sampleRate,
+            mFormatID: kAudioFormatMPEG4AAC,
+            mFormatFlags: 0, mBytesPerPacket: 0, mFramesPerPacket: 1_024,
+            mBytesPerFrame: 0, mChannelsPerFrame: channels,
+            mBitsPerChannel: 0, mReserved: 0)
+
+        var converter: AudioConverterRef?
+        guard AudioConverterNew(&source, &target, &converter) == noErr,
+              let converter else { return wanted }
+        defer { AudioConverterDispose(converter) }
+
+        var size: UInt32 = 0
+        guard AudioConverterGetPropertyInfo(converter,
+                                            kAudioConverterApplicableEncodeBitRates,
+                                            &size, nil) == noErr,
+              size >= UInt32(MemoryLayout<AudioValueRange>.size) else { return wanted }
+        var ranges = [AudioValueRange](repeating: AudioValueRange(mMinimum: 0, mMaximum: 0),
+                                       count: Int(size) / MemoryLayout<AudioValueRange>.size)
+        guard AudioConverterGetProperty(converter,
+                                        kAudioConverterApplicableEncodeBitRates,
+                                        &size, &ranges) == noErr else { return wanted }
+
+        // A range can be a single value (min == max) or an interval; both are
+        // clamped the same way. The ceiling is the highest value on offer.
+        let ceiling = ranges.map(\.mMaximum).max() ?? 0
+        let floor = ranges.map(\.mMinimum).filter { $0 > 0 }.min() ?? 0
+        guard ceiling > 0 else { return wanted }
+        if Double(wanted) > ceiling { return Int(ceiling) }
+        if floor > 0, Double(wanted) < floor { return Int(floor) }
+        return wanted
+    }
+
     // MARK: - AAC at a real bitrate
 
     /// AVAudioFile ignores AVEncoderBitRateKey and encodes AAC in a VBR quality
@@ -157,7 +214,8 @@ enum AVJobs {
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: sampleRate,
             AVNumberOfChannelsKey: channels,
-            AVEncoderBitRateKey: bitrate > 0 ? bitrate : 256_000
+            AVEncoderBitRateKey: aacBitrate(bitrate, sampleRate: sampleRate,
+                                            channels: UInt32(channels))
         ])
         writerInput.expectsMediaDataInRealTime = false
         guard writer.canAdd(writerInput) else {
@@ -223,7 +281,9 @@ enum AVJobs {
             settings[AVLinearPCMIsNonInterleaved] = false
         case .m4a:
             settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
-            settings[AVEncoderBitRateKey] = bitrate > 0 ? bitrate : 256_000
+            settings[AVEncoderBitRateKey] = aacBitrate(bitrate,
+                                                       sampleRate: processing.sampleRate,
+                                                       channels: processing.channelCount)
         }
 
         let output = Converter.output(for: input, ext: format.ext)

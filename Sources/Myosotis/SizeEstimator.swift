@@ -193,7 +193,12 @@ final class SizeEstimator: @unchecked Sendable {
             // Measured: the AAC encoder lands a little above the rate asked for
             // (281 kbps for 256k) and the MP4 boxes add their own bytes, so this
             // is good to roughly 15 % — an approximation, not a ceiling.
-            let asked = bitrate > 0 ? bitrate : 256_000
+            // The petal's rate is only a request: AAC refuses a high rate on a
+            // low sample rate, so the real one can be lower. Estimate from what
+            // the encoder will actually take, or the petal would promise a size
+            // four times the file it produces.
+            let asked = AVJobs.aacBitrate(bitrate, sampleRate: rate,
+                                          channels: file.fileFormat.channelCount)
             return (Int(seconds * Double(asked) / 8) * count, .approximate)
         }
     }

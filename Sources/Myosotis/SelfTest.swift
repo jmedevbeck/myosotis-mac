@@ -1247,6 +1247,50 @@ enum SelfTest {
             check("M4A : les deux débits sortent", false)
         }
 
+        // Le débit d'un pétale n'est qu'une demande. AAC refuse 256k sur du
+        // 22 050 Hz mono, et AVAudioFile répond en refusant de s'ouvrir : la
+        // conversion d'un mémo vocal en M4A échouait d'un bloc.
+        check("AAC : 256k demandé sur 22 050 Hz mono rendu à 64k",
+              AVJobs.aacBitrate(256_000, sampleRate: 22_050, channels: 1) == 64_000)
+        check("AAC : 256k demandé sur 44 100 Hz stéréo laissé tel quel",
+              AVJobs.aacBitrate(256_000, sampleRate: 44_100, channels: 2) == 256_000)
+        check("AAC : 48k demandé sur 22 050 Hz mono laissé tel quel",
+              AVJobs.aacBitrate(48_000, sampleRate: 22_050, channels: 1) == 48_000)
+        check("AAC : un taux d'échantillonnage nul ne fait pas boucler",
+              AVJobs.aacBitrate(256_000, sampleRate: 0, channels: 1) == 256_000)
+
+        if let voice = makeVoiceTone(in: root) {
+            if let m4a = await alone(.audioNative(format: .m4a, bitrate: 256_000),
+                                     on: voice, named: "m4a-voix", in: root, ext: "m4a") {
+                check("M4A sort bien d'une voix en 22 050 Hz mono (\(size(m4a)) o)",
+                      size(m4a) > 1_024)
+                // Un M4A dont l'atome moov manque fait quand même sa taille :
+                // il faut le réouvrir pour savoir s'il vaut quelque chose.
+                if let read = try? AVAudioFile(forReading: m4a) {
+                    let seconds = Double(read.length) / read.fileFormat.sampleRate
+                    check(String(format: "il se relit et dure %.1f s (2 s attendues)", seconds),
+                          seconds > 1.8 && seconds < 2.4)
+                } else {
+                    check("le M4A produit se relit", false)
+                }
+                let estimate = await SizeEstimator.estimate(
+                    .audioNative(format: .m4a, bitrate: 256_000), urls: [voice])
+                if let bytes = estimate?.bytes {
+                    // 2 s à 64 kbps ≈ 16 ko. Une estimation à 256k en annoncerait
+                    // 64 ko, soit quatre fois le fichier réellement écrit.
+                    let ratio = Double(bytes) / Double(max(size(m4a), 1))
+                    check(String(format: "l'estimation suit le débit réel (%.1fx)", ratio),
+                          ratio > 0.5 && ratio < 2.0)
+                } else {
+                    check("une estimation sort pour la voix en M4A", false)
+                }
+            } else {
+                check("M4A sort bien d'une voix en 22 050 Hz mono", false)
+            }
+        } else {
+            check("fixture voix 22 050 Hz mono fabriquée", false)
+        }
+
         if let deep = await aloneSequence(.sequenceStills(type: .png, deep: true),
                                           named: "png-16", in: root, ext: "png"),
            let flat = await aloneSequence(.sequenceStills(type: .png, deep: false),
@@ -1921,6 +1965,38 @@ enum SelfTest {
                 let tone = sinf(2 * .pi * 440 * Float(i) / 44_100)
                 samples[i] = 0.25 * tone + 0.25 * noise
             }
+        }
+        do { try file.write(from: buffer) } catch { return nil }
+        return url
+    }
+
+    /// 22 050 Hz, mono -- what `say` writes, and what most voice recordings
+    /// are. Kept apart from `makeTone` (44 100 Hz stereo) because the AAC
+    /// failure only shows on a low sample rate.
+    private static func makeVoiceTone(in directory: URL) -> URL? {
+        let url = directory.appendingPathComponent("fixture-voix.wav")
+        try? FileManager.default.removeItem(at: url)
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 22_050.0,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
+        guard let file = try? AVAudioFile(forWriting: url, settings: settings) else { return nil }
+        let frames = AVAudioFrameCount(22_050 * 2)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                            frameCapacity: frames),
+              let channels = buffer.floatChannelData else { return nil }
+        buffer.frameLength = frames
+        var seed: UInt32 = 0x9E3779B9
+        for i in 0..<Int(frames) {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            let noise = Float(Int32(bitPattern: seed)) / Float(Int32.max)
+            let tone = sinf(2 * .pi * 220 * Float(i) / 22_050)
+            channels[0][i] = 0.25 * tone + 0.25 * noise
         }
         do { try file.write(from: buffer) } catch { return nil }
         return url

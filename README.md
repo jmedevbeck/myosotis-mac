@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.13.0** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.13.1** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -562,8 +562,37 @@ n'écrit rien — elle ne se rabat pas sur le réseau.
 | **Langue** | celle du système par défaut. `français` et `english` en réglages. 62 langues reconnues sur cette machine, `fr-FR` et `en-US` vérifiées disponibles hors-ligne. |
 | **Vidéo** | l'audio est exporté à part d'abord. Donner le film directement à `Speech` marche selon le conteneur et échoue en silence sinon. |
 | **SRT** | les segments portent chacun un horodatage et une durée. Les cues sont groupées, coupées à une fin de phrase quand il y en a une, sinon à 5,5 s ou 84 caractères. Timecode `HH:MM:SS,mmm` — virgule, pas point. |
-| **Autorisation** | demandée au premier usage (`NSSpeechRecognitionUsageDescription`). Tant qu'elle n'est pas accordée, l'auto-test saute la partie réelle au lieu de bloquer sur une boîte de dialogue. |
+| **Autorisation** | demandée au premier usage (`NSSpeechRecognitionUsageDescription`). Tant qu'elle n'est pas accordée, l'auto-test saute la partie réelle au lieu de bloquer sur une boîte de dialogue. **Et elle ne survit pas à une recompilation** : l'app étant signée par un certificat local, TCC épingle l'empreinte du binaire au lieu du certificat. Chaque `build.sh` la remet à zéro, donc la partie réelle est à redemander après chaque build. L'autorisation d'accessibilité, elle, tient. |
 | **Garde-fou** | 10 minutes par fichier. Une tâche de reconnaissance bloquée n'a ni erreur ni fin, et condamnerait la pétale. |
+
+## Audio : le débit AAC n'est qu'une demande
+
+La pétale M4A dit « AAC 256k ». Ce n'est pas un contrat : AAC refuse un débit
+trop haut pour la source. À 22 050 Hz mono — ce que `say` écrit, ce que sont la
+plupart des mémos vocaux — le plafond est **64 kbps**. Au-dessus,
+`AVAudioFile(forWriting:)` ne renvoie pas un fichier médiocre : il refuse de
+s'ouvrir. La conversion échouait donc d'un bloc sur une voix, alors qu'elle
+marchait sur de la musique en 44 100 Hz stéréo.
+
+Plutôt que de porter ma propre table de débits, je demande à l'encodeur.
+Configuré avec le vrai taux d'échantillonnage et le vrai nombre de canaux,
+`kAudioConverterApplicableEncodeBitRates` liste ce qu'il accepte ; on garde le
+meilleur débit au plus égal à celui demandé. Mesuré sur cette machine :
+
+| source | plafond AAC |
+|---|---|
+| 8 000 Hz mono | 24 kbps |
+| 22 050 Hz mono | 64 kbps |
+| 44 100 Hz mono | 256 kbps |
+| 44 100 Hz stéréo | 320 kbps |
+
+L'estimation de taille passe par le même calcul. Sans ça la pétale annonçait
+64 ko là où le fichier en fait 18 — quatre fois trop, parce qu'elle croyait au
+256k demandé.
+
+Un M4A dont l'atome `moov` manque fait quand même sa taille sur le disque :
+l'auto-test rouvre donc le fichier produit et vérifie sa durée, au lieu de se
+contenter de peser.
 
 ## RAW, icônes, GIF, archives
 
@@ -643,7 +672,9 @@ Douze phases, sortie 0 si tout passe :
 3. **Vérifications de sortie** — une pétale seule dans un dossier vide, puis on
    mesure : la qualité JPG change bien la taille, l'option 720 px donne bien
    720 px, le débit AAC change bien le fichier, et PNG 16 / PNG 8 sortent bien à
-   la profondeur annoncée.
+   la profondeur annoncée. Le plafond AAC est vérifié sur quatre formats de
+   source, et une voix en 22 050 Hz mono est convertie puis **relue** pour que sa
+   durée soit constatée, pas déduite de sa taille.
 4. **PDF** — on relit le résultat au lieu de constater qu'un fichier est sorti :
    une page par image, format de page A4 à 1,5 pt près, page aux pixels de
    l'image en mode « pixels », un document de 60 paragraphes qui pagine sur 3
