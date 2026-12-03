@@ -10,6 +10,17 @@ enum Converter {
         var done: Int = 0
         var failed: Int = 0
         var message: String = ""
+        /// The files this job actually ate, when that is not the selection it
+        /// was handed. nil means "exactly the URLs passed in", which is the
+        /// normal case.
+        ///
+        /// This exists for one reason: the originals policy. A sequence petal
+        /// is given one dragged frame and quietly pulls in its 199 siblings;
+        /// dropping a folder on it does the same from inside the folder. The
+        /// policy then used to act on the drag instead of on the job, so
+        /// "Originals → Trash" took the single frame and left a hole in the
+        /// take, or took the whole folder including files no one had touched.
+        var consumed: [URL]?
     }
 
     typealias Reporter = (String) -> Void
@@ -29,6 +40,28 @@ enum Converter {
         writableTypes.contains(type.identifier)
     }
 
+    /// Myosotis runs ffmpeg with its own Accessibility permission, so where
+    /// the binary comes from is a security question and not a convenience one.
+    /// A path is refused when the binary or the folder holding it is writable
+    /// by *everyone*: `/usr/local/bin` is world-writable on a fair number of
+    /// machines that never meant it to be, and anything dropped there would be
+    /// launched by this app on the next conversion. Homebrew and MacPorts
+    /// install user-owned but not world-writable, so nothing normal is lost.
+    static func trustworthyTool(at path: String) -> Bool {
+        let fm = FileManager.default
+        guard fm.isExecutableFile(atPath: path) else { return false }
+        // What ships inside the bundle is covered by the signature.
+        if let bundled = Bundle.main.bundlePath as String?,
+           path.hasPrefix(bundled) { return true }
+        for step in [path, (path as NSString).deletingLastPathComponent] {
+            guard let mode = (try? fm.attributesOfItem(atPath: step))?[.posixPermissions]
+                    as? NSNumber else { return false }
+            // o+w
+            if mode.int16Value & 0o002 != 0 { return false }
+        }
+        return true
+    }
+
     static let ffmpegPath: String? = {
         let candidates = [
             Bundle.main.url(forResource: "ffmpeg", withExtension: nil)?.path,
@@ -36,8 +69,14 @@ enum Converter {
             "/usr/local/bin/ffmpeg",
             "/opt/local/bin/ffmpeg"
         ].compactMap { $0 }
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+        return candidates.first { trustworthyTool(at: $0) }
     }()
+
+    /// ffmpeg opens what its *input file* tells it to: a crafted playlist or
+    /// concat list can name an http:// target and turn a local conversion into
+    /// a fetch. The files here always come off the disk, so the list of
+    /// protocols it may use is cut down to match.
+    static let safeProtocols = ["-protocol_whitelist", "file,crypto,data"]
 
     // MARK: - Entry point
 
@@ -65,7 +104,9 @@ enum Converter {
         guard Settings.originals != .keep,
               petal.action.replacesSource,
               outcome.failed == 0, outcome.done > 0 else { return outcome }
-        if let note = await Originals.dispose(urls, producing: petal.label) {
+        // What the job ate, not what the mouse was holding.
+        if let note = await Originals.dispose(outcome.consumed ?? urls,
+                                              producing: petal.label) {
             outcome.message += " · \(note)"
         }
         return outcome
@@ -133,13 +174,16 @@ enum Converter {
             if codec == .proRes4444 { detail += result.deep ? ", 16 bits" : ", 8 bits" }
             if !sequence.missing.isEmpty { detail += ", \(sequence.missing.count) trou(s)" }
             return Outcome(done: 1,
-                           message: "\(petal.label) → \(url.lastPathComponent) · \(detail)")
+                           message: "\(petal.label) → \(url.lastPathComponent) · \(detail)",
+                           consumed: sequence.urls)
 
         case let .sequenceStills(type, deep):
             guard let sequence = FrameSequence.detect(from: urls) else { return noSequence }
             guard sequence.isNativelyReadable else { return dpxNeedsFFmpeg }
-            return SequenceJobs.stills(sequence, type: type, deep: deep,
-                                       label: petal.label, report: report)
+            var outcome = SequenceJobs.stills(sequence, type: type, deep: deep,
+                                              label: petal.label, report: report)
+            outcome.consumed = sequence.urls
+            return outcome
 
         case .sequenceFirstFrame:
             guard let sequence = FrameSequence.detect(from: urls) else { return noSequence }
@@ -293,17 +337,25 @@ enum Converter {
             var outcome = Outcome()
             var last: URL?
             var files = 0
+            var refused = false
             for url in urls {
-                guard let result = Archives.extract(url, to: destinationDirectory(for: url)) else {
+                switch Archives.extract(url, to: destinationDirectory(for: url)) {
+                case let .ok(folder, count):
+                    outcome.done += 1
+                    files += count
+                    last = folder
+                case .tooBig:
                     outcome.failed += 1
-                    continue
+                    refused = true
+                case .failed:
+                    outcome.failed += 1
                 }
-                outcome.done += 1
-                files += result.count
-                last = result.folder
             }
             if outcome.done > 0, let last {
                 outcome.message = L("Extracted → %@ · %d file(s)", last.lastPathComponent, files)
+            } else if refused {
+                // Said plainly: this one was stopped, it did not break.
+                outcome.message = L("Extract: this archive unpacks to far more than its own size")
             } else {
                 outcome.message = L("Extract failed (%d/%d)", outcome.failed, urls.count)
             }
@@ -398,7 +450,8 @@ enum Converter {
                                                      to: target, report: report) else {
                 return Outcome(failed: 1, message: L("GIF failed"))
             }
-            return Outcome(done: 1, message: L("GIF → %@", written.lastPathComponent))
+            return Outcome(done: 1, message: L("GIF → %@", written.lastPathComponent),
+                           consumed: sequence.urls)
         }
 
         // Several stills dragged together become the frames, in the order the
@@ -465,10 +518,11 @@ enum Converter {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ffmpeg)
-        process.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error",
-                             "-framerate", String(fps),
-                             "-start_number", String(sequence.firstFrame),
-                             "-i", input] + args + [output.path]
+        process.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error"]
+            + safeProtocols
+            + ["-framerate", String(fps),
+               "-start_number", String(sequence.firstFrame),
+               "-i", input] + args + [output.path]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do {
@@ -476,7 +530,8 @@ enum Converter {
             process.waitUntilExit()
             if process.terminationStatus == 0 {
                 return Outcome(done: 1,
-                               message: L("%@ → %@ · %d images", verb, output.lastPathComponent, sequence.count))
+                               message: L("%@ → %@ · %d images", verb, output.lastPathComponent, sequence.count),
+                               consumed: sequence.urls)
             }
         } catch { }
         try? FileManager.default.removeItem(at: output)
@@ -503,8 +558,9 @@ enum Converter {
             let output = self.output(for: url, ext: ext)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: ffmpeg)
-            process.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error",
-                                 "-i", url.path] + args + [output.path]
+            process.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error"]
+                + safeProtocols
+                + ["-i", url.path] + args + [output.path]
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
             do {
@@ -550,8 +606,13 @@ enum Converter {
                                  first.path, output.path]
         } else {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+            // "./" in front of every name. A file called "-T" or
+            // "--unzip-command=…" is a perfectly legal file name, and zip reads
+            // it as an option; the prefix makes it a path again. Info-ZIP has
+            // no reliable "--" end-of-options marker, so this is the way.
             process.arguments = ["-r", "-X", "-q", output.path]
-                + (sharedParent ? urls.map(\.lastPathComponent) : urls.map(\.path))
+                + (sharedParent ? urls.map { "./" + $0.lastPathComponent }
+                                : urls.map(\.path))
             if sharedParent { process.currentDirectoryURL = parent }
         }
         process.standardOutput = FileHandle.nullDevice

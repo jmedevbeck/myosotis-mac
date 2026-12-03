@@ -77,27 +77,47 @@ enum WatchedFolders {
         return "\(path)|\(size)|\(Int(modified.timeIntervalSince1970))"
     }
 
-    static var handled: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: doneKey) ?? []) }
+    /// Oldest first. An array and not a `Set`, which is the whole point: the
+    /// cap below drops the front of the list, and a `Set` has no front -- its
+    /// iteration order is a hash order, so the old code kept 2000 arbitrary
+    /// entries while its comment promised the newest ones.
+    static var handled: [String] {
+        get { UserDefaults.standard.stringArray(forKey: doneKey) ?? [] }
         set {
             // Unbounded growth would mean a preferences file that only ever
             // gets bigger. The oldest entries go once it is large.
-            var list = Array(newValue)
-            if list.count > 2000 { list = Array(list.suffix(2000)) }
+            let list = newValue.count > 2000 ? Array(newValue.suffix(2000)) : newValue
             UserDefaults.standard.set(list, forKey: doneKey)
         }
     }
 
     static func markHandled(_ url: URL) {
         guard let mark = fingerprint(url) else { return }
-        var set = handled
-        set.insert(mark)
-        handled = set
+        var list = handled
+        // Moved to the back rather than skipped, so touching a file again keeps
+        // it away from the cull.
+        list.removeAll { $0 == mark }
+        list.append(mark)
+        handled = list
     }
 
     static func isHandled(_ url: URL) -> Bool {
         guard let mark = fingerprint(url) else { return false }
         return handled.contains(mark)
+    }
+
+    /// Is `url` sitting directly in `folder`, and not in a sub-tree of it?
+    ///
+    /// Both sides have their symbolic links resolved first. FSEvents hands back
+    /// the real path, while the folder was stored as the user picked it, and
+    /// `/tmp/…` against `/private/tmp/…` are the same folder spelled two ways.
+    /// Comparing the spellings meant a folder reached through a link -- /tmp,
+    /// an external disk, a Dropbox folder -- was watched and never fired once.
+    static func isInside(_ url: URL, folder: URL) -> Bool {
+        let parent = url.deletingLastPathComponent()
+            .resolvingSymlinksInPath().standardizedFileURL.path
+        let target = folder.resolvingSymlinksInPath().standardizedFileURL.path
+        return parent == target
     }
 }
 
@@ -107,12 +127,27 @@ final class FolderService {
 
     private static let log = Logger(subsystem: "dev.local.myosotis", category: "watch")
 
+    /// One file waiting its turn, with the folder and the recipe it came in
+    /// under.
+    ///
+    /// The recipe travels with the file, and that is the fix for a real bug:
+    /// the queue is shared by every watched folder, but `drain` used to be
+    /// handed the petal of whichever folder had just fired. A file landing in
+    /// B while A was still draining came out converted with A's recipe, into
+    /// A/Converted -- the wrong conversion, in the wrong folder, under a name
+    /// that gave no clue.
+    private struct Job {
+        let url: URL
+        let folder: WatchedFolder
+        let petal: Petal
+    }
+
     private var watchers: [UUID: FolderWatcher] = [:]
     private let queue = DispatchQueue(label: "dev.local.myosotis.watch")
     /// One at a time. Converting four files at once on a laptop is slower than
     /// doing them in turn, and the progress card can only say one thing.
     private var working = false
-    private var pending: [URL] = []
+    private var pending: [Job] = []
 
     var onReport: ((String) -> Void)?
 
@@ -124,6 +159,17 @@ final class FolderService {
         for watcher in watchers.values { watcher.stop() }
         watchers = [:]
         for folder in WatchedFolders.all where folder.exists {
+            // A sequence recipe cannot watch a folder. A sequence is not one
+            // file: every frame that lands re-triggers detection of the whole
+            // shot, so dropping N frames in would start N encodes of the same
+            // take, each one partial, each one writing its own output. There is
+            // no moment at which the folder is known to be complete, so the
+            // only honest answer is to refuse rather than to guess.
+            if Recipes.named(folder.recipeID)?.mediaKind == .sequence {
+                Self.log.notice("sequence recipe refused on \(folder.name, privacy: .public)")
+                onReport?(L("%@: a sequence recipe cannot watch a folder", folder.name))
+                continue
+            }
             let watcher = FolderWatcher(folder: folder.url, queue: queue) { [weak self] urls in
                 Task { @MainActor [weak self] in self?.noticed(urls, in: folder) }
             }
@@ -148,31 +194,38 @@ final class FolderService {
             guard !convertedFolderNames.contains(where: { url.path.contains("/\($0)/") })
             else { continue }
             // Directly inside the folder, not in some sub-tree of it.
-            guard url.deletingLastPathComponent().standardizedFileURL
-                    == folder.url.standardizedFileURL else { continue }
+            guard WatchedFolders.isInside(url, folder: folder.url) else { continue }
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             var isDirectory: ObjCBool = false
             FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
             guard !isDirectory.boolValue else { continue }
             guard url.lastPathComponent.first != "." else { continue }
+            // A frame of a sequence is never one file on its own -- see the
+            // refusal in `reload`.
+            guard MediaKind.of(url) != .sequence else { continue }
             // The recipe is for one kind of file. Everything else is left alone.
             guard wantedKind == nil || MediaKind.of(url) == wantedKind else { continue }
             guard !WatchedFolders.isHandled(url) else { continue }
-            guard !pending.contains(url) else { continue }
-            pending.append(url)
+            guard !pending.contains(where: { $0.url == url }) else { continue }
+            pending.append(Job(url: url, folder: folder, petal: petal))
         }
-        drain(petal: petal, in: folder)
+        drain()
     }
 
-    private func drain(petal: Petal, in folder: WatchedFolder) {
+    /// Takes the next job off the queue, whichever folder it belongs to, and
+    /// runs it with *its own* recipe.
+    private func drain() {
         guard !working, !pending.isEmpty else { return }
         working = true
-        let url = pending.removeFirst()
+        let job = pending.removeFirst()
+        let url = job.url
+        let folder = job.folder
+        let petal = job.petal
 
         Task { @MainActor in
             defer {
                 self.working = false
-                self.drain(petal: petal, in: folder)
+                self.drain()
             }
             guard await Self.settled(url) else {
                 Self.log.notice("gave up, still being written: \(url.path, privacy: .public)")

@@ -31,8 +31,14 @@ struct FrameSequence {
     }
 
     /// ffmpeg wants a printf pattern.
+    ///
+    /// A "%" in the prefix is a real possibility -- "rendu 50%_0001.exr" is a
+    /// name a person types -- and ffmpeg would read it as a conversion of its
+    /// own, then look for a file that does not exist. Doubling it is how printf
+    /// is told to mean the character.
     var printfPattern: String {
-        "\(prefix)%0\(padding)d.\(ext)"
+        let escaped = prefix.replacingOccurrences(of: "%", with: "%%")
+        return "\(escaped)%0\(padding)d.\(ext)"
     }
 
     /// Stem for the files this sequence produces, without the trailing separator.

@@ -150,6 +150,10 @@ enum SelfTest {
         await clipboardChecks(image, in: directory.appendingPathComponent("presse-papier"))
 
         say("")
+        say("=== LES DIX CONSTATS DE L'AUDIT ===")
+        await auditChecks(in: directory.appendingPathComponent("audit"))
+
+        say("")
         say("=== LES ORIGINAUX ===")
         originalsPolicy(in: directory.appendingPathComponent("corbeille"))
         if touchedSources.isEmpty {
@@ -246,6 +250,186 @@ enum SelfTest {
 
     /// "Trash" has to mean the Trash: the file leaves its folder but stays
     /// recoverable. Cleans up after itself so the user's Trash is left as found.
+    /// The ten findings of the December 2026 audit, each with the check that
+    /// would have caught it.
+    ///
+    /// One of the ten has no test here and says so: n°1, the shared queue, is
+    /// fixed by making the bug unrepresentable -- `drain()` no longer takes a
+    /// recipe, it reads the one stapled to the file it just picked up -- and
+    /// there is nothing left to assert that the type does not already enforce.
+    private static func auditChecks(in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // --- n°2 : la corbeille suit ce qui a été consommé, pas le glisser ---
+        if let frame = makeSequence(in: root, named: "prise") {
+            let whole = FrameSequence.detect(from: [frame])
+            check("une image glissée tire toute la séquence (11 images)",
+                  whole?.count == 11)
+            let petal = Petal(label: "PNG", sub: nil,
+                              action: .sequenceStills(type: .png, deep: false))
+            let outcome = await Converter.execute(petal, on: [frame], report: { _ in })
+            check("la séquence dit avoir consommé ses 11 images, pas la seule glissée",
+                  outcome.consumed?.count == 11)
+            // Compared on the resolved path: the frames come back from
+            // `contentsOfDirectory`, which spells a URL its own way, and two
+            // URLs for one file are not equal to each other.
+            let dragged = frame.resolvingSymlinksInPath().standardizedFileURL.path
+            check("et le fichier glissé est bien l'un des onze",
+                  outcome.consumed?.contains {
+                      $0.resolvingSymlinksInPath().standardizedFileURL.path == dragged
+                  } == true)
+        } else {
+            check("fixture séquence pour l'audit", false)
+        }
+
+        // Un pétale qui n'avale rien de plus ne dit rien : la politique des
+        // originaux retombe alors sur ce qui a été glissé, comme avant.
+        let plain = await Converter.execute(
+            Petal(label: "chemin", sub: nil, action: .copyPath),
+            on: [root], report: { _ in })
+        check("un pétale ordinaire ne déclare rien de consommé", plain.consumed == nil)
+
+        // --- n°3 : plafond de décompression, et liens qui s'échappent -------
+        check("une archive d'1 Mo ne peut pas dépasser 2 Go",
+              Archives.unpackLimit(forArchiveOf: 1_000_000) == 2_000_000_000)
+        check("une archive d'1 Go a droit à 200 Go",
+              Archives.unpackLimit(forArchiveOf: 1_000_000_000) == 200_000_000_000)
+
+        let packed = root.appendingPathComponent("liens")
+        try? FileManager.default.createDirectory(at: packed, withIntermediateDirectories: true)
+        try? "vrai".write(to: packed.appendingPathComponent("vrai.txt"),
+                          atomically: true, encoding: .utf8)
+        try? FileManager.default.createSymbolicLink(
+            atPath: packed.appendingPathComponent("evade").path,
+            withDestinationPath: "/etc/hosts")
+        try? FileManager.default.createSymbolicLink(
+            atPath: packed.appendingPathComponent("interne").path,
+            withDestinationPath: "vrai.txt")
+        let tarball = root.appendingPathComponent("liens.tar")
+        let tar = Process()
+        tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        tar.arguments = ["-cf", tarball.path, "-C", packed.path, "."]
+        tar.standardOutput = FileHandle.nullDevice
+        tar.standardError = FileHandle.nullDevice
+        try? tar.run()
+        tar.waitUntilExit()
+
+        let unpackTo = root.appendingPathComponent("deballe")
+        try? FileManager.default.createDirectory(at: unpackTo, withIntermediateDirectories: true)
+        if case let .ok(folder, _) = Archives.extract(tarball, to: unpackTo) {
+            check("le lien qui sort du dossier est retiré",
+                  !FileManager.default.fileExists(
+                      atPath: folder.appendingPathComponent("evade").path))
+            check("le lien qui reste dedans est gardé",
+                  (try? folder.appendingPathComponent("interne")
+                      .resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true)
+            check("et le vrai fichier est intact",
+                  (try? String(contentsOf: folder.appendingPathComponent("vrai.txt"),
+                               encoding: .utf8)) == "vrai")
+        } else {
+            check("extraire l'archive à liens", false)
+        }
+
+        // --- n°4 : pas d'outil pris dans un dossier ouvert à tout le monde --
+        let binDir = root.appendingPathComponent("bin")
+        try? FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        let tool = binDir.appendingPathComponent("ffmpeg")
+        try? "#!/bin/sh\nexit 0\n".write(to: tool, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                               ofItemAtPath: tool.path)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                               ofItemAtPath: binDir.path)
+        check("un outil dans un dossier normal est accepté",
+              Converter.trustworthyTool(at: tool.path))
+        try? FileManager.default.setAttributes([.posixPermissions: 0o777],
+                                               ofItemAtPath: binDir.path)
+        check("le même dans un dossier ouvert à tous est refusé",
+              !Converter.trustworthyTool(at: tool.path))
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                               ofItemAtPath: binDir.path)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o777],
+                                               ofItemAtPath: tool.path)
+        check("un binaire que tous peuvent réécrire est refusé",
+              !Converter.trustworthyTool(at: tool.path))
+        check("ffmpeg n'est jamais cherché ailleurs que dans trois dossiers connus",
+              Converter.ffmpegPath.map {
+                  $0.hasPrefix("/opt/homebrew/") || $0.hasPrefix("/usr/local/")
+                      || $0.hasPrefix("/opt/local/") || $0.contains(".app/")
+              } ?? true)
+
+        // --- n°5 : un nom de fichier n'est pas une option de zip ------------
+        let zipDir = root.appendingPathComponent("zip")
+        try? FileManager.default.createDirectory(at: zipDir, withIntermediateDirectories: true)
+        let hostile = zipDir.appendingPathComponent("-T.txt")
+        let ordinary = zipDir.appendingPathComponent("normal.txt")
+        try? "piege".write(to: hostile, atomically: true, encoding: .utf8)
+        try? "sage".write(to: ordinary, atomically: true, encoding: .utf8)
+        let zipped = await Converter.execute(
+            Petal(label: "ZIP", sub: nil, action: .zip),
+            on: [hostile, ordinary], report: { _ in })
+        check("zipper un fichier nommé « -T.txt » réussit", zipped.failed == 0)
+        if let archive = produced(in: zipDir, ext: "zip", excluding: nil),
+           let inside = Archives.list(archive) {
+            check("et les deux fichiers sont bien dedans", inside.count == 2)
+            check("le nom piégé est traité comme un chemin",
+                  inside.contains { $0.hasSuffix("-T.txt") })
+        } else {
+            check("relire le zip produit", false)
+        }
+
+        // --- n°6 : le script de bascule -------------------------------------
+        let script = Updater.swapScript()
+        check("le script ne contient aucun chemin en dur",
+              !script.contains("/Applications") && !script.contains(".app\""))
+        check("il reçoit ses trois valeurs en arguments",
+              script.contains("pid=$1") && script.contains("installed=$2")
+                  && script.contains("staged=$3"))
+        check("et il remet l'app en place si la bascule échoue",
+              script.contains("mv \"$installed.old\" \"$installed\""))
+
+        // --- n°7 : une séquence n'est pas un fichier qui arrive -------------
+        check("un .exr est vu comme une séquence, jamais comme un fichier seul",
+              MediaKind.of(URL(fileURLWithPath: "/x/shot_0001.exr")) == .sequence)
+
+        // --- n°8 : un dossier derrière un lien se déclenche ------------------
+        let real = root.appendingPathComponent("reel")
+        try? FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = root.appendingPathComponent("raccourci")
+        try? FileManager.default.removeItem(at: link)
+        try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let landed = real.appendingPathComponent("arrive.txt")
+        try? "x".write(to: landed, atomically: true, encoding: .utf8)
+        check("un fichier du vrai dossier compte pour le dossier surveillé par lien",
+              WatchedFolders.isInside(landed, folder: link))
+        check("et l'inverse aussi",
+              WatchedFolders.isInside(link.appendingPathComponent("arrive.txt"), folder: real))
+        check("un fichier d'un sous-dossier ne compte pas",
+              !WatchedFolders.isInside(
+                  real.appendingPathComponent("dessous/arrive.txt"), folder: real))
+
+        // --- n°9 : ce sont bien les plus anciennes entrées qui partent -------
+        let savedHandled = WatchedFolders.handled
+        WatchedFolders.handled = (0..<2100).map { "entree-\($0)" }
+        let kept = WatchedFolders.handled
+        check("l'historique est plafonné à 2000", kept.count == 2000)
+        check("la plus récente est gardée", kept.last == "entree-2099")
+        check("la plus ancienne est partie", !kept.contains("entree-0"))
+        check("et celle juste sous le plafond est gardée", kept.first == "entree-100")
+        WatchedFolders.handled = savedHandled
+
+        // --- n°10 : un % dans le nom ne casse pas le motif ffmpeg -----------
+        let tricky = FrameSequence(directory: URL(fileURLWithPath: "/x"),
+                                   prefix: "rendu 50%_", ext: "exr", padding: 4,
+                                   frames: [1], urls: [URL(fileURLWithPath: "/x/a.exr")])
+        check("un % dans le préfixe est doublé pour ffmpeg",
+              tricky.printfPattern == "rendu 50%%_%04d.exr")
+        let normal = FrameSequence(directory: URL(fileURLWithPath: "/x"),
+                                   prefix: "shot_", ext: "exr", padding: 4,
+                                   frames: [1], urls: [URL(fileURLWithPath: "/x/a.exr")])
+        check("et un préfixe ordinaire n'est pas touché",
+              normal.printfPattern == "shot_%04d.exr")
+    }
+
     private static func originalsPolicy(in root: URL) {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let victim = root.appendingPathComponent("myosotis-test-original.txt")
@@ -393,15 +577,14 @@ enum SelfTest {
 
             let into = root.appendingPathComponent("extrait")
             try? FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
-            if let result = Archives.extract(archive, to: into) {
-                check("extraire sort 2 fichiers", result.count == 2)
-                let one = result.folder.appendingPathComponent("un.txt")
+            if case let .ok(folder, count) = Archives.extract(archive, to: into) {
+                check("extraire sort 2 fichiers", count == 2)
+                let one = folder.appendingPathComponent("un.txt")
                 check("le contenu extrait est intact",
                       (try? String(contentsOf: one, encoding: .utf8)) == "premier")
                 // Twice in a row must not overwrite the first unpacking.
-                if let again = Archives.extract(archive, to: into) {
-                    check("extraire deux fois ne recouvre rien",
-                          again.folder.path != result.folder.path)
+                if case let .ok(again, _) = Archives.extract(archive, to: into) {
+                    check("extraire deux fois ne recouvre rien", again.path != folder.path)
                 } else {
                     check("extraire deux fois", false)
                 }

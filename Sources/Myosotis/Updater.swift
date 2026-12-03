@@ -220,6 +220,39 @@ enum Updater {
         return text
     }
 
+    /// The swap script, kept on its own so the self-test can read it.
+    ///
+    /// Nothing is interpolated into it any more. A path holding a double quote,
+    /// a `$` or a backtick -- all legal in a file name, and a volume called
+    /// `Jules "DEV"` is enough -- used to land inside the quotes and be read as
+    /// shell syntax. The three values now arrive as arguments, where bash gives
+    /// them no meaning at all.
+    ///
+    /// And the swap can be undone. Before, `set -e` on a failed second `mv`
+    /// left the app sitting at `.old`, with nothing where it belongs and no way
+    /// back: the user was left with no app at all.
+    static func swapScript() -> String {
+        """
+            #!/bin/bash
+            set -e
+            pid=$1
+            installed=$2
+            staged=$3
+            while kill -0 "$pid" 2>/dev/null; do
+              sleep 0.2
+            done
+            rm -rf "$installed.old"
+            mv "$installed" "$installed.old"
+            if ! mv "$staged" "$installed"; then
+              mv "$installed.old" "$installed"
+              exit 1
+            fi
+            rm -rf "$installed.old"
+            open "$installed"
+            rm -f "$0"
+            """
+    }
+
     /// Hands the swap to a small script and leaves: a bundle cannot replace
     /// itself while its own executable is running out of it.
     ///
@@ -229,25 +262,16 @@ enum Updater {
     static func swapAndRelaunch(staged: URL, installed: URL) throws {
         let script = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("myosotis-swap-\(UUID().uuidString).sh")
-        let text = """
-            #!/bin/bash
-            set -e
-            while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do
-              sleep 0.2
-            done
-            rm -rf "\(installed.path).old"
-            mv "\(installed.path)" "\(installed.path).old"
-            mv "\(staged.path)" "\(installed.path)"
-            rm -rf "\(installed.path).old"
-            open "\(installed.path)"
-            rm -f "$0"
-            """
+        let text = swapScript()
         try text.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755],
                                               ofItemAtPath: script.path)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [script.path]
+        process.arguments = [script.path,
+                             String(ProcessInfo.processInfo.processIdentifier),
+                             installed.path,
+                             staged.path]
         try process.run()
     }
 }
