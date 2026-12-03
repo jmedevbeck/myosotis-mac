@@ -90,7 +90,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         shelfItem = shelfEntry
         menu.addItem(shelfEntry)
 
-        let autoOpen = NSMenuItem(title: L("Open it on drop"),
+        let autoOpen = NSMenuItem(title: L("Open the shelf on drop"),
                                   action: #selector(toggleShelfAutoOpen),
                                   keyEquivalent: "")
         autoOpen.target = self

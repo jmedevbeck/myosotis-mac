@@ -253,27 +253,27 @@ enum Ring: Equatable {
     }
 
     private static let imageConvert: [Petal] = [
-        Petal(label: "JPG", sub: "q 90",
+        Petal(label: "JPG", sub: "90 %",
               action: jpg(0.90),
-              options: [PetalOption(label: "q 95", action: jpg(0.95)),
-                        PetalOption(label: "q 75", action: jpg(0.75)),
-                        PetalOption(label: "q 60", action: jpg(0.60))]),
+              options: [PetalOption(label: "95 %", action: jpg(0.95)),
+                        PetalOption(label: "75 %", action: jpg(0.75)),
+                        PetalOption(label: "60 %", action: jpg(0.60))]),
         Petal(label: "PNG", sub: nil,
               action: .image(type: .png, quality: 1.0, maxWidth: nil, stripMetadata: false)),
-        Petal(label: "HEIC", sub: "q 85",
+        Petal(label: "HEIC", sub: "85 %",
               action: .image(type: .heic, quality: 0.85, maxWidth: nil, stripMetadata: false),
               options: [
-                PetalOption(label: "q 95", action: .image(type: .heic, quality: 0.95,
+                PetalOption(label: "95 %", action: .image(type: .heic, quality: 0.95,
                                                           maxWidth: nil, stripMetadata: false)),
-                PetalOption(label: "q 70", action: .image(type: .heic, quality: 0.70,
+                PetalOption(label: "70 %", action: .image(type: .heic, quality: 0.70,
                                                           maxWidth: nil, stripMetadata: false))],
               enabled: Converter.canWrite(.heic)),
-        Petal(label: "AVIF", sub: "q 80",
+        Petal(label: "AVIF", sub: "80 %",
               action: .image(type: .avif, quality: 0.80, maxWidth: nil, stripMetadata: false),
               options: [
-                PetalOption(label: "q 90", action: .image(type: .avif, quality: 0.90,
+                PetalOption(label: "90 %", action: .image(type: .avif, quality: 0.90,
                                                           maxWidth: nil, stripMetadata: false)),
-                PetalOption(label: "q 65", action: .image(type: .avif, quality: 0.65,
+                PetalOption(label: "65 %", action: .image(type: .avif, quality: 0.65,
                                                           maxWidth: nil, stripMetadata: false))],
               enabled: Converter.canWrite(.avif)),
         Petal(label: "TIFF", sub: nil,
@@ -289,17 +289,17 @@ enum Ring: Equatable {
         Petal(label: "WEBP", sub: "ffmpeg",
               action: .ffmpeg(ext: "webp", args: ["-q:v", "80"]),
               options: [
-                PetalOption(label: "q 90", action: .ffmpeg(ext: "webp", args: ["-q:v", "90"])),
-                PetalOption(label: "q 60", action: .ffmpeg(ext: "webp", args: ["-q:v", "60"]))],
+                PetalOption(label: "90 %", action: .ffmpeg(ext: "webp", args: ["-q:v", "90"])),
+                PetalOption(label: "60 %", action: .ffmpeg(ext: "webp", args: ["-q:v", "60"]))],
               enabled: hasFFmpeg),
     ]
 
     private static let imageTools: [Petal] = [
         Petal(label: L("Compress"), sub: "JPG q 60",
               action: jpg(0.60),
-              options: [PetalOption(label: "q 75", action: jpg(0.75)),
-                        PetalOption(label: "q 45", action: jpg(0.45)),
-                        PetalOption(label: "q 30", action: jpg(0.30))]),
+              options: [PetalOption(label: "75 %", action: jpg(0.75)),
+                        PetalOption(label: "45 %", action: jpg(0.45)),
+                        PetalOption(label: "30 %", action: jpg(0.30))]),
         Petal(label: "2048 px", sub: L("width"),
               action: jpg(0.90, width: 2048),
               options: [PetalOption(label: "3840", action: jpg(0.90, width: 3840)),
@@ -641,14 +641,14 @@ enum Ring: Equatable {
     // set a notch higher than for images, because a raw file is the negative --
     // this is the only encode it will get.
     private static let rawConvert: [Petal] = [
-        Petal(label: "JPG", sub: "q 95",
+        Petal(label: "JPG", sub: "95 %",
               action: jpg(0.95),
-              options: [PetalOption(label: "q 90", action: jpg(0.90)),
-                        PetalOption(label: "q 80", action: jpg(0.80))]),
-        Petal(label: "HEIC", sub: "q 90",
+              options: [PetalOption(label: "90 %", action: jpg(0.90)),
+                        PetalOption(label: "80 %", action: jpg(0.80))]),
+        Petal(label: "HEIC", sub: "90 %",
               action: .image(type: .heic, quality: 0.90, maxWidth: nil, stripMetadata: false),
               options: [
-                PetalOption(label: "q 95", action: .image(type: .heic, quality: 0.95,
+                PetalOption(label: "95 %", action: .image(type: .heic, quality: 0.95,
                                                           maxWidth: nil, stripMetadata: false))],
               enabled: Converter.canWrite(.heic)),
         Petal(label: "PNG", sub: nil,

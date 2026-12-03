@@ -212,7 +212,7 @@ enum Loc {
         "Shelf — %d file(s)": "Étagère — %d fichier(s)",
         "Empty.\n\nDrag files here, or use\nthe « Shelf » petal (⇧⌃).":
             "Vide.\n\nGlisse des fichiers ici, ou utilise\nla pétale « Étagère » (⇧⌃).",
-        "Open it on drop": "L'ouvrir au dépôt",
+        "Open the shelf on drop": "Ouvrir l'étagère au dépôt",
         "Empty the shelf": "Vider l'étagère",
         "Remove from the shelf": "Retirer de l'étagère",
         "On the shelf · %d file(s)": "Sur l'étagère · %d fichier(s)",
