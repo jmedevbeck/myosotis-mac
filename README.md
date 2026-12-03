@@ -410,8 +410,14 @@ actions.
 ### Graver le film
 
 ```bash
-swift tools/make-film.swift          # dist/Myosotis-<version>.mp4, 1920x1080, 60 i/s
+swift tools/make-film.swift                                  # 1920x1080, 60 i/s, 12 Mb/s
+swift tools/make-film.swift forum.mp4 30 1280 720 3500000    # pour une pièce jointe
 ```
+
+Arguments : sortie, images/s, largeur, hauteur, bits/s. Le débit est ce qui
+décide de la taille du fichier, bien plus que la définition : du grain sur des
+aplats est ce qu'il y a de plus cher à compresser. 27 s donnent 33 Mo à
+12 Mb/s, 5 Mo à 3,5 Mb/s.
 
 Pas un enregistrement d'écran : celui-ci dépend de la machine. La cadence
 vacille, le curseur du système passe dans le champ, la fenêtre n'a jamais

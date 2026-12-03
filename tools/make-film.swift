@@ -11,9 +11,12 @@
 // Pourquoi pas ffmpeg : il n'est pas installé, et il n'a pas à l'être. H.264
 // est dans AVFoundation, que l'app utilise déjà pour convertir.
 //
-//   swift tools/make-film.swift [sortie.mp4] [images/s] [largeur] [hauteur]
+//   swift tools/make-film.swift [sortie.mp4] [images/s] [largeur] [hauteur] [bits/s]
 //
-// Par défaut : dist/Myosotis-<version>.mp4, 60 images/s, 1920 x 1080.
+// Par défaut : dist/Myosotis-<version>.mp4, 60 images/s, 1920 x 1080, 12 Mb/s.
+// Le débit se descend pour un forum qui plafonne les pièces jointes : du grain
+// sur des aplats, c'est ce qui coûte le plus cher à compresser, et c'est lui
+// qui fait la taille du fichier bien plus que la définition.
 
 import AppKit
 import AVFoundation
@@ -46,6 +49,7 @@ let output = URL(fileURLWithPath: args.count > 0 ? args[0]
 let fps = Int32(args.count > 1 ? (Int32(args[1]) ?? 60) : 60)
 let width = args.count > 2 ? (Int(args[2]) ?? 1920) : 1920
 let height = args.count > 3 ? (Int(args[3]) ?? 1080) : 1080
+let bitrate = args.count > 4 ? (Int(args[4]) ?? 12_000_000) : 12_000_000
 
 // Pas d'icône dans le Dock, pas de vol de focus : l'outil doit pouvoir
 // tourner pendant qu'on fait autre chose.
@@ -85,21 +89,19 @@ final class Writer {
     let adaptor: AVAssetWriterInputPixelBufferAdaptor
     let width: Int, height: Int, fps: Int32
 
-    init(to url: URL, width: Int, height: Int, fps: Int32) throws {
+    init(to url: URL, width: Int, height: Int, fps: Int32, bitrate: Int) throws {
         try? FileManager.default.removeItem(at: url)
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         self.width = width; self.height = height; self.fps = fps
 
-        // Du grain sur des aplats, c'est ce qui coûte le plus cher à
-        // compresser : 12 Mb/s pour que les pétales ne bavent pas.
         input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 12_000_000,
+                AVVideoAverageBitRateKey: bitrate,
                 AVVideoMaxKeyFrameIntervalKey: Int(fps) * 2,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoAllowFrameReorderingKey: true
@@ -210,9 +212,10 @@ final class Loader: NSObject, WKNavigationDelegate {
             }
             total = seconds
             frames = Int((seconds * Double(fps)).rounded())
-            say("==> \(width) x \(height), \(fps) images/s, "
+            say("==> \(width) x \(height), \(fps) images/s, \(bitrate / 1_000_000) Mb/s, "
                 + String(format: "%.1f s", seconds) + " — \(frames) images")
-            do { film = try Writer(to: output, width: width, height: height, fps: fps) }
+            do { film = try Writer(to: output, width: width, height: height,
+                                   fps: fps, bitrate: bitrate) }
             catch { return fail(error.localizedDescription) }
             grab()
         }
