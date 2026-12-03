@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import Quartz
 import ImageIO
 import CoreGraphics
 import UniformTypeIdentifiers
@@ -315,6 +316,48 @@ enum PDFJobs {
             return nil
         }
         context.closePDF()
+        return output
+    }
+
+    /// What Preview's "Reduce File Size" does, with our own numbers: a Quartz
+    /// filter that re-encodes the pictures inside as JPEG and brings them down
+    /// to `dpi`. Text, vectors, links and the outline are written back as they
+    /// were -- the document stays a document, selectable and searchable.
+    ///
+    /// PDFKit's own write options (`saveImagesAsJPEG`, `optimizeImagesForScreen`,
+    /// macOS 13.4) were tried first and measured: on an existing PDF they
+    /// change nothing, 4.1 MB in, 4.1 MB out. The filter took the same file to
+    /// 280 KB. It is passed through the "QuartzFilter" write option, which
+    /// PDFKit honours but does not document; the self-test weighs the result,
+    /// so a macOS that stops honouring it fails there, not silently here.
+    ///
+    /// On a PDF with no pictures it gains nothing, which is why the caller
+    /// weighs the result before keeping it.
+    static func lightenPDF(_ url: URL, dpi: Int, quality: Double, to output: URL) -> URL? {
+        guard let document = PDFDocument(url: url), document.pageCount > 0,
+              // An encrypted PDF would be written back decrypted, or not at all.
+              !document.isEncrypted,
+              let filter = QuartzFilter(properties: [
+                  "Name": "Myosotis",
+                  "FilterType": 1,
+                  "Domains": ["Applications": true],
+                  "FilterData": ["ColorSettings": ["ImageSettings": [
+                      "ImageCompression": "ImageJPEGCompress",
+                      "Compression Quality": quality,
+                      "ImageScaleSettings": [
+                          "ImageResolution": dpi,
+                          "ImageScaleInterpolate": true,
+                          "ImageSizeMin": 0,
+                          "ImageSizeMax": 10_000,
+                      ],
+                  ]]],
+              ])
+        else { return nil }
+        let options = [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]
+        guard document.write(to: output, withOptions: options) else {
+            try? FileManager.default.removeItem(at: output)
+            return nil
+        }
         return output
     }
 

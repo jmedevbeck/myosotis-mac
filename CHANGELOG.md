@@ -95,6 +95,30 @@ quelques-unes. Si GitHub ne répond pas, la mise à jour est proposée sans note
 `tools/release.sh` refuse maintenant de publier une version qui n'a pas sa
 section ici. Cinq vérifications de plus. **464 ok, 0 échec, 87 ignoré.**
 
+### Alléger un PDF sans perdre le texte
+
+La seule pétale qui allégeait un PDF le transformait en images : efficace sur
+des scans, désastreux sur un PDF de texte — le texte n'était plus sélectionnable,
+et le fichier pouvait **grossir**. Rien ne le vérifiait.
+
+- **Alléger** (nouvelle, en premier dans l'anneau outils d'un PDF) : seules les
+  images du document sont réencodées en JPEG, à 150 dpi — 200 ou 100 en
+  option. Le texte, les liens et le sommaire restent tels quels. Mesuré sur un
+  PDF texte + photo : **4,1 Mo → 281 ko**, texte toujours trouvable.
+- **Compresser** garde l'ancien procédé, et le dit : *scans · 150 dpi*.
+- **Jamais plus lourd.** Pour ces deux pétales, un résultat qui ne pèse pas
+  moins que l'original est effacé, la carte dit « pas plus léger que
+  l'original, rien d'écrit », et l'original n'est pas mis à la corbeille.
+
+Le chemin pris d'abord, les options d'écriture de PDFKit (macOS 13.4), a été
+mesuré et abandonné : sur un PDF existant elles ne changent rien, 4,1 Mo en
+entrée, 4,1 Mo en sortie. Le filtre Quartz est celui d'Aperçu, passé par une
+option d'écriture que PDFKit respecte sans la documenter. Si un macOS cessait
+de la respecter, l'autotest le verrait : il pèse le résultat.
+
+Les PDF de test portent maintenant une page photo non compressée, comme un
+scan : un PDF de texte seul n'a rien à alléger. **473 ok, 0 échec, 87 ignoré.**
+
 ### Ce qu'on peut vérifier sans me croire sur parole
 
 Rien ne change dans l'app elle-même. Aucun de ces trois points ne remplace une

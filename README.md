@@ -224,7 +224,7 @@ La roue s'adapte au fichier glissé :
 | **Audio** | MP3\*, WAV, AIFF, M4A, FLAC\*, OPUS\* | **texte**, **sous-titres SRT**, -14 LUFS\*, mono\*, fondus\*, denoise\* |
 | **Séquence** | MP4 Rec.709, ProRes 4444, ProRes 422 HQ, PNG 16, TIFF 16, DNxHR\* | vérifier les trous, planche contact, MP4 1080p, 1re image, **GIF** |
 | **Document** | PDF, DOCX, RTF, HTML, TXT | PDF A4, PDF Letter, PDF A5, TXT |
-| **PDF** | JPG, PNG, TIFF, TXT | compresser, fusionner, 1re page, TXT |
+| **PDF** | JPG, PNG, TIFF, TXT | alléger, compresser (scans), fusionner, 1re page, TXT |
 | **Archive** | extraire, lister | extraire, lister |
 
 ⇧⌃ Actions, pour tout type : copier le chemin, copier le fichier, ZIP, AirDrop,
@@ -615,7 +615,9 @@ d'AppKit lit Word, RTF, ODT, HTML et texte brut. Aucun binaire externe, Word pas
 | **Word → PDF** | `.docx`, `.doc`, `.rtf`, `.odt`, `.html`, `.txt`. Pagination par `NSLayoutManager`, marges de 54 pt. |
 | **Document → DOCX / RTF / HTML / TXT** | par les writers d'AppKit. Chaque pétale est grisé si ce build d'AppKit ne sait pas écrire le format. |
 | **PDF → JPG / PNG / TIFF** | une image par page, 72 / 150 / 300 dpi. |
-| **Compresser un PDF** | rastérisation à un dpi donné puis ré-encapsulation en pages JPEG. Brutal, mais c'est la seule chose qui allège vraiment un PDF plein de scans. |
+| **Alléger un PDF** | seules les images du PDF sont réencodées en JPEG et ramenées à 150 dpi (200 ou 100 en option). Le texte reste du texte, sélectionnable et cherchable ; liens et sommaire sont gardés. C'est le filtre Quartz du « Réduire la taille du fichier » d'Aperçu, avec nos propres réglages. Mesuré : 4,1 Mo → 281 ko sur un PDF texte + photo. |
+| **Compresser un PDF (scans)** | chaque page devient une image JPEG à un dpi donné. Brutal : le texte n'est plus sélectionnable. Pour un PDF de scans, où il n'y a que des images de toute façon. |
+| **Jamais plus lourd** | pour ces deux pétales, un résultat qui n'est pas plus léger que l'original est effacé et la carte le dit : « pas plus léger que l'original, rien d'écrit ». L'original n'est alors jamais mis à la corbeille. |
 | **Fusionner** | plusieurs PDF en un. |
 | **Couche texte** | le texte du PDF en `.txt`. Dit explicitement « ce PDF est une image » quand il n'y a pas de couche texte, au lieu d'écrire un fichier vide. |
 

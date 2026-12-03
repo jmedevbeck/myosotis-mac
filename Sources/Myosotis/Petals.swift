@@ -51,6 +51,9 @@ enum PetalAction {
     case pdfPages(type: ImageType, dpi: Int, onlyFirst: Bool)
     /// Rasterise and re-wrap, which is what actually shrinks a PDF full of scans.
     case pdfCompress(dpi: Int, quality: Double)
+    /// Re-encodes only the pictures inside the PDF; text and drawings stay
+    /// as they are, selectable and sharp.
+    case pdfLighten(dpi: Int, quality: Double)
     /// Several PDFs into one.
     case pdfMerge
     /// The text layer of a PDF, as a .txt.
@@ -745,7 +748,11 @@ enum Ring: Equatable {
     ]
 
     private static let pdfTools: [Petal] = [
-        Petal(label: L("Compress"), sub: "150 dpi",
+        Petal(label: L("Lighten"), sub: L("text kept"),
+              action: .pdfLighten(dpi: 150, quality: 0.7),
+              options: [PetalOption(label: "200 dpi", action: .pdfLighten(dpi: 200, quality: 0.85)),
+                        PetalOption(label: "100 dpi", action: .pdfLighten(dpi: 100, quality: 0.55))]),
+        Petal(label: L("Compress"), sub: L("scans · 150 dpi"),
               action: .pdfCompress(dpi: 150, quality: 0.6),
               options: [PetalOption(label: "200 dpi", action: .pdfCompress(dpi: 200,
                                                                            quality: 0.7)),

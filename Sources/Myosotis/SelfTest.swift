@@ -60,6 +60,12 @@ enum SelfTest {
             }) { pdfs.append(url) }
         }
         guard !pdfs.isEmpty else { say("FIXTURE PDF : ÉCHEC"); return 1 }
+        // Each also carries a photo page, as a scanned document would. A PDF of
+        // text alone has nothing to shrink, and the petals that only promise a
+        // smaller file rightly write nothing for it.
+        for pdf in pdfs where !appendPhotoPage(to: pdf) {
+            say("FIXTURE PDF photo : ÉCHEC"); return 1
+        }
 
         say("fixtures : \(image.lastPathComponent), \(tone.lastPathComponent), "
             + "\(clip.lastPathComponent), \(frame.lastPathComponent), "
@@ -924,7 +930,7 @@ enum SelfTest {
         //    the two languages really differ. Deliberate pass-throughs ("remux",
         //    "Mono", "1 s") are listed, so a forgotten one cannot hide among them.
         let sameInBoth: Set<String> = [
-            "audio", "document", "remux", "review", "contact", "compact", "Image",
+            "audio", "document", "remux", "review", "contact", "compact", "Image", "scans · 150 dpi",
             "1 s", "2 s", "image", "Actions", "ZIP → %@", "%@ → %@ · %d images",
             "%@ → %d images", "GIF %d images", "%@ %d %%", "GIF %d/%d",
             "GIF → %@", "GIF → %@ · %d images", "PDF %@ → %@ · %d page(s)",
@@ -2246,6 +2252,47 @@ enum SelfTest {
     // A PDF that opens is not proof: these count pages, read page sizes back and
     // measure that the dpi setting changes the file.
 
+    /// Adds a page holding a 1600 × 1200 photo-like picture, stored the way
+    /// Quartz stores a drawn bitmap: losslessly, so it weighs what a scan does.
+    /// Gradients plus a little noise, so JPEG has something real to gain.
+    static func appendPhotoPage(to url: URL) -> Bool {
+        guard let document = PDFDocument(url: url) else { return false }
+        let width = 1600, height = 1200
+        guard let bitmap = CGContext(data: nil, width: width, height: height,
+                                     bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpaceCreateDeviceRGB(),
+                                     bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+              let data = bitmap.data else { return false }
+        let row = bitmap.bytesPerRow
+        let pixels = data.bindMemory(to: UInt8.self, capacity: row * height)
+        var seed: UInt32 = 7
+        for y in 0..<height {
+            for x in 0..<width {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let noise = Int(seed >> 28)
+                let at = y * row + x * 4
+                pixels[at] = UInt8((x * 255 / width + noise) & 255)
+                pixels[at + 1] = UInt8((y * 255 / height + noise) & 255)
+                pixels[at + 2] = UInt8(((x + y) * 255 / (width + height)) & 255)
+            }
+        }
+        guard let picture = bitmap.makeImage() else { return false }
+
+        let pageURL = url.deletingLastPathComponent()
+            .appendingPathComponent(".photo-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: pageURL) }
+        var box = CGRect(x: 0, y: 0, width: 595.276, height: 841.890)
+        guard let pdf = CGContext(pageURL as CFURL, mediaBox: &box, nil) else { return false }
+        pdf.beginPDFPage(nil)
+        pdf.draw(picture, in: CGRect(x: 40, y: 200, width: 515, height: 386))
+        pdf.endPDFPage()
+        pdf.closePDF()
+
+        guard let page = PDFDocument(url: pageURL)?.page(at: 0) else { return false }
+        document.insert(page, at: document.pageCount)
+        return document.write(to: url)
+    }
+
     private static func pdfChecks(image: URL, documents: [URL], in root: URL) async {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 
@@ -2321,6 +2368,65 @@ enum SelfTest {
                   PDFJobs.pageCount(coarse) == PDFJobs.pageCount(big))
         } else {
             check("compression PDF", false)
+        }
+
+        // Lighten: pictures re-encoded, text left as text. The source is the
+        // text PDF plus one page carrying an uncompressed photo, as a scan
+        // would: text that must survive, and a picture worth shrinking.
+        do {
+            let mixed = root.appendingPathComponent("texte-et-photo.pdf")
+            try? FileManager.default.copyItem(at: big, to: mixed)
+            let light = root.appendingPathComponent("allege.pdf")
+            if appendPhotoPage(to: mixed),
+               PDFJobs.lightenPDF(mixed, dpi: 150, quality: 0.7, to: light) != nil,
+               let before = size(mixed), let after = size(light) {
+                check("alléger : la photo s'allège (\(bytes(before)) → \(bytes(after)))",
+                      after < before)
+                check("alléger : le texte reste du texte",
+                      (PDFDocument(url: light)?.string ?? "").contains("Paragraphe 1"))
+                check("alléger : même nombre de pages",
+                      PDFJobs.pageCount(light) == PDFJobs.pageCount(mixed))
+                let low = root.appendingPathComponent("allege-100.pdf")
+                let high = root.appendingPathComponent("allege-200.pdf")
+                if PDFJobs.lightenPDF(mixed, dpi: 100, quality: 0.55, to: low) != nil,
+                   PDFJobs.lightenPDF(mixed, dpi: 200, quality: 0.85, to: high) != nil,
+                   let small = size(low), let large = size(high) {
+                    check("alléger : 100 dpi plus léger que 200 dpi (\(bytes(small)) < \(bytes(large)))",
+                          small < large)
+                } else {
+                    check("alléger à 100 et 200 dpi", false)
+                }
+            } else {
+                check("alléger un PDF texte et photo", false)
+            }
+        }
+
+        // A "smaller" petal never delivers a heavier file. Turning a text PDF
+        // into 300 dpi pictures is the textbook case; whichever way the sizes
+        // fall, the petal must agree with them.
+        do {
+            let folder = root.appendingPathComponent("plus-gros", isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let source = folder.appendingPathComponent("texte.pdf")
+            try? FileManager.default.copyItem(at: big, to: source)
+            let probe = root.appendingPathComponent("sonde-300.pdf")
+            _ = PDFJobs.compressPDF(source, dpi: 300, quality: 0.9, to: probe)
+            let heavier = (size(probe) ?? 0) >= (size(source) ?? 0)
+
+            let petal = Petal(label: "test", sub: nil, action: .pdfCompress(dpi: 300, quality: 0.9))
+            let before = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            let outcome = await Converter.execute(petal, on: [source]) { _ in }
+            let after = Set(FileManager.default.enumerator(atPath: folder.path)?
+                .compactMap { $0 as? String }.filter { $0.hasSuffix(".pdf") } ?? [])
+            let produced = after.subtracting(before)
+            if heavier {
+                check("plus gros que l'original : rien d'écrit (\(outcome.message))",
+                      produced.isEmpty && outcome.done == 0)
+                check("et l'original est toujours là",
+                      FileManager.default.fileExists(atPath: source.path))
+            } else {
+                check("plus léger que l'original : écrit", produced.count == 1 && outcome.done == 1)
+            }
         }
 
         // Pages out, one image per page.
