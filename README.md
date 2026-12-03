@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.13.3** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.14.0** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -393,8 +393,18 @@ doit continuer à tourner alors qu'une autre app possède le glisser.
 
 ## Le motion design
 
-`tools/motion/myosotis.html` — cinq scènes de cinq secondes, en boucle, à
-ouvrir dans un navigateur. Le geste, convertir, les outils, l'audio, les
+`tools/motion/myosotis.html` — cinq scènes de cinq secondes, en boucle. Un
+seul fichier, deux usages : ouvert dans un navigateur il sert à
+l'enregistrement pour les réseaux, et `build.sh` le copie dans le bundle sous
+`Resources/motion.html`, où la fenêtre « Comment ça marche » l'affiche dans un
+`WKWebView`. Pas de seconde version à tenir à jour.
+
+En mode embarqué la page enlève son propre cadre et garde ses cinq boutons de
+scène — c'est eux, le « étape par étape ». Le navigateur l'active par le
+fragment `#embed`, l'app par un `WKUserScript` injecté avant que le script de
+la page ne tourne, parce que `loadFileURL` ne garde pas de fragment.
+
+À ouvrir dans un navigateur : Le geste, convertir, les outils, l'audio, les
 actions. Prévu pour être enregistré à l'écran (⇧⌘5, « Enregistrer une
 partie ») et posté tel quel.
 
@@ -545,6 +555,14 @@ de presse-papier installé sur cette machine : `ScreenshotWatcher`,
 La corrélation était réelle mais retournée : une capture d'écran était prise à
 chaque usage de Myosotis, pour en montrer le résultat. Rien à changer dans le
 code.
+
+**Confirmé ensuite par l'observation inverse**, qui est la plus nette des deux :
+le dossier de captures est sur le Bureau, et **modifier n'importe quel fichier
+qui s'y trouve** déclenche l'aperçu — alors que la même opération sur une photo
+rangée ailleurs ne déclenche rien. C'est bien le dossier qui est surveillé, pas
+l'action. Un convertisseur qui écrit son résultat à côté de l'original le
+déclenche donc chaque fois que l'original est une capture d'écran, et jamais
+autrement.
 
 ## L'étagère
 

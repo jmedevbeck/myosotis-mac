@@ -944,6 +944,24 @@ enum SelfTest {
         let narrow = await MainActor.run { HelpWindow.laidOutHeight(width: 380) }
         check(String(format: "plus étroit, il est plus haut (%.0f pt à 380 pt)", narrow),
               narrow > tall)
+
+        // L'animation est un fichier copié par build.sh. Si la copie saute,
+        // la fenêtre perd sa moitié haute sans rien dire : c'est le genre de
+        // panne qu'un test de présence attrape et qu'une relecture rate.
+        if let page = Bundle.main.url(forResource: "motion", withExtension: "html") {
+            let html = (try? String(contentsOf: page, encoding: .utf8)) ?? ""
+            check("l'animation est dans le bundle (\(html.count) caractères)",
+                  html.count > 10_000)
+            check("elle sait se mettre en mode embarqué",
+                  html.contains("__myosotisEmbed") && html.contains("body.embed"))
+            check("elle contient les cinq scènes",
+                  html.components(separatedBy: "data-go=").count - 1 == 5)
+        } else {
+            // Un run hors bundle (swift run) n'a pas de ressources : on le dit
+            // au lieu de faire croire à un échec.
+            skips += 1
+            say("  · animation : ignorée (pas de bundle)")
+        }
         ShelfStore.autoOpen = false
 
         let ghost = root.appendingPathComponent("jamais-existé.png")

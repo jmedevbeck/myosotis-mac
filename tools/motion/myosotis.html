@@ -42,6 +42,16 @@
   button[aria-pressed="true"] { background: var(--gold); color: #1A1203; border-color: var(--gold); }
   #clock { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
   .hint { color: var(--dim); font-size: 13px; width: min(1280px, 96vw); }
+
+  /* Mode embarqué : la page est affichée dans la fenêtre « Comment ça
+     marche » de l'app, qui a déjà son fond, son cadre et sa marge. On enlève
+     tout ce qui ferait un cadre dans un cadre, on garde les cinq boutons de
+     scène -- c'est eux qui font le « étape par étape ». */
+  body.embed { padding: 0 0 10px; gap: 8px; background: #07080c; }
+  body.embed #frame { width: 100%; border-radius: 0; box-shadow: none; }
+  body.embed #bar { width: 100%; padding: 0 12px; gap: 6px; }
+  body.embed #bar button { padding: 5px 9px; font-size: 12px; }
+  body.embed #clock, body.embed .hint, body.embed #restart { display: none; }
 </style>
 </head>
 <body>
@@ -137,6 +147,9 @@
 
 <script>
 (() => {
+  // Le fragment pour un navigateur, le drapeau pour la fenêtre de l'app.
+  if (location.hash === "#embed" || window.__myosotisEmbed)
+    document.body.classList.add("embed");
   const NS = "http://www.w3.org/2000/svg";
   const $ = id => document.getElementById(id);
 

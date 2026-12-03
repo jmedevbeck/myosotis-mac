@@ -15,6 +15,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp ".build/$CONFIG/Myosotis" "$APP/Contents/MacOS/Myosotis"
 cp "Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+# La page d'animation, affichée dans la fenêtre « Comment ça marche ».
+# Elle vit dans tools/ parce qu'elle sert aussi à l'enregistrement pour les
+# réseaux ; c'est le même fichier, copié, pas un second à tenir à jour.
+cp "tools/motion/myosotis.html" "$APP/Contents/Resources/motion.html"
 
 # The interface is translated by a Swift table, but the permission dialogs are
 # drawn by the system from the bundle, so those strings need real .lproj files.

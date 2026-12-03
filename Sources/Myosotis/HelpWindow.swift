@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 
 /// The one window that explains the app.
 ///
@@ -30,6 +31,7 @@ final class HelpWindow {
     }
 
     private var window: NSWindow?
+    private var film: WKWebView?
 
     /// First run only. Marks it seen before showing, so a crash while the
     /// window is up does not make it come back for ever.
@@ -55,18 +57,19 @@ final class HelpWindow {
         let wasVisible = window.isVisible
         window.close()
         self.window = nil
+        self.film = nil
         if wasVisible { show() }
     }
 
     private func ensureWindow() -> NSWindow {
         if let window { return window }
-        let size = NSSize(width: 460, height: 560)
+        let size = NSSize(width: 560, height: 720)
         let created = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                                styleMask: [.titled, .closable, .resizable],
                                backing: .buffered, defer: false)
         created.title = L("How Myosotis works")
         created.isReleasedWhenClosed = false
-        created.minSize = NSSize(width: 380, height: 320)
+        created.minSize = NSSize(width: 460, height: 420)
         created.backgroundColor = .textBackgroundColor
 
         // Drawn, not inherited. A window that paints its own background and
@@ -74,14 +77,56 @@ final class HelpWindow {
         // they did not: dark panel, invisible text. `labelColor` is defined
         // against `textBackgroundColor`, so pairing them is the one
         // combination macOS guarantees legible in both themes.
-        let scroll = NSScrollView(frame: NSRect(origin: .zero, size: size))
+        let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = true
         scroll.backgroundColor = .textBackgroundColor
         scroll.autohidesScrollers = true
-        scroll.autoresizingMask = [.width, .height]
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+
+        let container = NSView(frame: NSRect(origin: .zero, size: size))
+        container.addSubview(scroll)
+
+        var textTop = container.topAnchor
+
+        // L'animation, s'il y a un bundle pour la porter. Le même fichier que
+        // celui qu'on enregistre pour les réseaux, en mode « embarqué » : la
+        // page y enlève son propre cadre et garde ses cinq boutons de scène.
+        if let page = Bundle.main.url(forResource: "motion", withExtension: "html") {
+            // `loadFileURL` ne garde pas de fragment, et la page lit le sien
+            // au démarrage. On lui pose donc un drapeau avant que son script
+            // ne tourne, plutôt que de bricoler l'URL.
+            let configuration = WKWebViewConfiguration()
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: "window.__myosotisEmbed = true;",
+                             injectionTime: .atDocumentStart,
+                             forMainFrameOnly: true))
+            let film = WKWebView(frame: .zero, configuration: configuration)
+            film.translatesAutoresizingMaskIntoConstraints = false
+            film.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+            container.addSubview(film)
+            NSLayoutConstraint.activate([
+                film.topAnchor.constraint(equalTo: container.topAnchor),
+                film.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                film.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                // 16/9 pour le cadre, plus la barre des cinq scènes dessous.
+                film.heightAnchor.constraint(equalTo: film.widthAnchor,
+                                             multiplier: 9.0 / 16.0, constant: 52),
+            ])
+            textTop = film.bottomAnchor
+            self.film = film
+        }
+
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: textTop),
+            scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+
+        created.contentView = container
+        container.layoutSubtreeIfNeeded()
         scroll.documentView = Self.makeTextView(width: scroll.contentSize.width)
-        created.contentView = scroll
 
         window = created
         return created
