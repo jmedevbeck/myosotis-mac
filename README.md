@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.14.4** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.14.5** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -20,8 +20,7 @@ demandent rien à installer :
   paginé ou une capture de la page entière, aux largeurs bureau, tablette et
   téléphone. La mise en page CSS est respectée, les scripts tournent, et rien
   n'est téléchargé. Le SVG passe par le même moteur : PNG à la taille voulue,
-  tailles d'icône, ou PDF qui reste vectoriel. *(Pages web et SVG : dans `main`,
-  pas encore dans une release.)*
+  tailles d'icône, ou PDF qui reste vectoriel.
 
 Dépôt : <https://github.com/jmedevbeck/myosotis-mac>
 Ce que chaque version a changé : [CHANGELOG.md](CHANGELOG.md).
