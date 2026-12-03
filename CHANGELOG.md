@@ -65,6 +65,24 @@ est dessiné, l'alpha à 0 là où il n'y a rien, et un PDF fouillé à l'octet 
 vérifier qu'il ne contient aucune image pixellisée. **458 ok, 0 échec, 87
 ignoré.**
 
+### Des formats de papier qui disent ce qu'ils sont
+
+Les pétales PDF proposaient « Letter », « A5 » et, pour les images, « pixels ».
+Trois mots justes et opaques. Chaque option porte maintenant une deuxième ligne
+qui l'explique :
+
+- **Lettre** · *format US* — le papier américain, un peu plus large et moins
+  haut que l'A4.
+- **A5** · *demi-A4* — une feuille A4 pliée en deux.
+- **Image** · *telle quelle* — pas de feuille : la page fait la taille de
+  l'image, sans marge. C'était « pixels ».
+
+Les cases d'option sont étroites — 54 pt dans l'anneau image. Une vérification
+nouvelle mesure le texte de chaque option de chaque anneau contre sa case : le
+dessin coupe au milieu ce qui déborde, et « Taille…gine » n'est pas un libellé.
+Elle a refusé « sans marge », trop large d'un point. **459 ok, 0 échec, 87
+ignoré.**
+
 ### Ce qu'on peut vérifier sans me croire sur parole
 
 Rien ne change dans l'app elle-même. Aucun de ces trois points ne remplace une

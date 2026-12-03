@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// Paper for a generated page, in PostScript points.
 enum Paper: String {
     case a4, letter, a5
-    /// The image's own pixel size, one pixel per point.
+    /// The image's own size, one pixel per point: no sheet, no margin.
     case fit
 
     var size: CGSize? {
@@ -22,9 +22,29 @@ enum Paper: String {
     var label: String {
         switch self {
         case .a4:     return "A4"
-        case .letter: return "Letter"
+        case .letter: return L("US Letter")
+        case .a5:     return L("A5 (half A4)")
+        case .fit:    return L("Native size")
+        }
+    }
+
+    /// What fits on an option tile, about 50 pt wide in the image ring.
+    var shortLabel: String {
+        switch self {
+        case .a4:     return "A4"
+        case .letter: return L("Letter")
         case .a5:     return "A5"
-        case .fit:    return "pixels"
+        case .fit:    return L("Image")
+        }
+    }
+
+    /// The line under the short label: what the paper actually is.
+    var meaning: String? {
+        switch self {
+        case .a4:     return nil
+        case .letter: return L("US size")
+        case .a5:     return L("half A4")
+        case .fit:    return L("no margin")
         }
     }
 }

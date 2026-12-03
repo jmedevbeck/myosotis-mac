@@ -11,6 +11,18 @@ dossiers surveillés qui convertissent tout seuls, toute l'interface en
 **français ou en anglais**, et une mise à jour qui va se chercher elle-même sur
 GitHub.
 
+Deux choses qu'on ne s'attend pas à trouver dans un convertisseur, et qui ne
+demandent rien à installer :
+
+- **Word sans Word.** Un `.docx`, `.doc`, `.odt` ou `.rtf` devient un PDF A4,
+  Letter ou A5, ou du texte brut. Lu par macOS lui-même, Word n'est pas requis.
+- **Les pages web, rendues comme dans un navigateur.** Un `.html` devient un PDF
+  paginé ou une capture de la page entière, aux largeurs bureau, tablette et
+  téléphone. La mise en page CSS est respectée, les scripts tournent, et rien
+  n'est téléchargé. Le SVG passe par le même moteur : PNG à la taille voulue,
+  tailles d'icône, ou PDF qui reste vectoriel. *(Pages web et SVG : dans `main`,
+  pas encore dans une release.)*
+
 Dépôt : <https://github.com/jmedevbeck/myosotis-mac>
 Ce que chaque version a changé : [CHANGELOG.md](CHANGELOG.md).
 
@@ -598,7 +610,7 @@ d'AppKit lit Word, RTF, ODT, HTML et texte brut. Aucun binaire externe, Word pas
 
 | | |
 |---|---|
-| **Photo → PDF** | toute la sélection dans un seul PDF, une page par image. A4, Letter, A5 ou pixels. Sur un papier nommé, la page suit l'orientation de l'image. |
+| **Photo → PDF** | toute la sélection dans un seul PDF, une page par image. A4, Lettre (format US), A5 (demi-A4) ou Image telle quelle (la page fait la taille de l'image, sans marge). Sur un papier nommé, la page suit l'orientation de l'image. |
 | **Word → PDF** | `.docx`, `.doc`, `.rtf`, `.odt`, `.html`, `.txt`. Pagination par `NSLayoutManager`, marges de 54 pt. |
 | **Document → DOCX / RTF / HTML / TXT** | par les writers d'AppKit. Chaque pétale est grisé si ce build d'AppKit ne sait pas écrire le format. |
 | **PDF → JPG / PNG / TIFF** | une image par page, 72 / 150 / 300 dpi. |

@@ -924,7 +924,7 @@ enum SelfTest {
         //    the two languages really differ. Deliberate pass-throughs ("remux",
         //    "Mono", "1 s") are listed, so a forgotten one cannot hide among them.
         let sameInBoth: Set<String> = [
-            "audio", "document", "remux", "review", "contact", "compact", "pixels",
+            "audio", "document", "remux", "review", "contact", "compact", "Image",
             "1 s", "2 s", "image", "Actions", "ZIP → %@", "%@ → %@ · %d images",
             "%@ → %d images", "GIF %d images", "%@ %d %%", "GIF %d/%d",
             "GIF → %@", "GIF → %@ · %d images", "PDF %@ → %@ · %d page(s)",
@@ -2026,6 +2026,34 @@ enum SelfTest {
 
         // PNG, the second petal, has no settings to open.
         check("pétale sans option", view.petals[1].options.isEmpty)
+
+        // Every option's text, and the line that explains it, fits its tile.
+        // The drawing cuts what does not fit in the middle: "Taille…gine" is
+        // not a label, and nothing else would catch it.
+        let kinds: [MediaKind] = [.image, .video, .audio, .sequence, .document,
+                                  .vector, .web, .pdf, .raw, .archive]
+        let labelFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let subFont = NSFont.systemFont(ofSize: 10, weight: .regular)
+        var cut: [String] = []
+        for ring in [Ring.convert, .tools, .actions] {
+            for kind in kinds {
+                let petals = ring.petals(for: kind)
+                for petal in petals where !petal.options.isEmpty {
+                    let room = WheelView.optionTextWidth(petals: petals.count,
+                                                         options: petal.options.count)
+                    for option in petal.options {
+                        let texts = [(option.label, labelFont)]
+                            + (option.sub.map { [($0, subFont)] } ?? [])
+                        for (text, font) in texts
+                        where (text as NSString).size(withAttributes: [.font: font]).width > room {
+                            cut.append("\(kind.rawValue) \(petal.label) « \(text) »")
+                        }
+                    }
+                }
+            }
+        }
+        check("chaque option tient dans sa case" + (cut.isEmpty ? "" : " : " + cut.joined(separator: ", ")),
+              cut.isEmpty)
 
         // The rule the petals are built on: the channel between two neighbours is
         // a constant width, not a constant angle. Measured at the hub and at the

@@ -120,7 +120,6 @@ enum Loc {
         "sharing": "partage",
         "light": "léger",
         "strong": "fort",
-        "pixels": "pixels",
         "compact": "compact",
 
         // MARK: Units inside petal subtitles
@@ -339,6 +338,13 @@ enum Loc {
         "still vector": "toujours vectoriel",
         "Icon size": "Taille d'icône",
         "Native size": "Taille d'origine",
+        "US Letter": "Lettre US",
+        "Letter": "Lettre",
+        "Image": "Image",
+        "US size": "format US",
+        "half A4": "demi-A4",
+        "no margin": "telle quelle",
+        "A5 (half A4)": "A5 (demi-A4)",
         "Full page": "Page entière",
         "full page": "page entière",
         "Desktop": "Bureau",
