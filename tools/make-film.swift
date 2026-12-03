@@ -94,6 +94,15 @@ final class Writer {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        // Le `moov` en tête, pas en queue.
+        //
+        // Par défaut AVAssetWriter l'écrit à la fin, parce qu'il ne connaît
+        // la table des images qu'une fois la dernière écrite. Un lecteur web
+        // doit alors télécharger tout le fichier avant la première image, et
+        // la plupart des forums renoncent : ils affichent une pièce jointe au
+        // lieu d'un lecteur. Ce drapeau fait une seconde passe et remonte la
+        // table devant les données.
+        writer.shouldOptimizeForNetworkUse = true
         self.width = width; self.height = height; self.fps = fps
 
         input = AVAssetWriterInput(mediaType: .video, outputSettings: [
