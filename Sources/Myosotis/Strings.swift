@@ -206,8 +206,8 @@ enum Loc {
         "Three keys, three wheels": "Trois touches, trois roues",
         "⇧ Shift — convert: the formats this kind of file can become.":
             "⇧ Majuscule — convertir : les formats que ce type de fichier peut devenir.",
-        "⌃ Control — tools: compress, resize, extract, transcribe.":
-            "⌃ Contrôle — outils : compresser, redimensionner, extraire, transcrire.",
+        "⌃ Control — tools: compress, resize, extract, transcribe, read aloud.":
+            "⌃ Contrôle — outils : compresser, redimensionner, extraire, transcrire, lire à voix haute.",
         "⇧⌃ — actions: copy, move, reveal, park on the shelf.":
             "⇧⌃ — actions : copier, déplacer, révéler, poser sur l'étagère.",
         "⌘ and ⌥ are left alone, because the Finder already uses them during a drag.":
@@ -391,6 +391,28 @@ enum Loc {
             "Transcription : « %@ » n'est pas installé pour le hors-ligne",
         "Transcription: no speech recognised": "Transcription : aucune parole reconnue",
         "Transcription failed": "Transcription : échec",
+        // Lecture à voix haute
+        "Read aloud": "Lire à voix haute",
+        "Read aloud: no text in this file": "Lecture : aucun texte dans ce fichier",
+        "Read aloud: no « %@ » voice installed": "Lecture : aucune voix « %@ » installée",
+        "Read aloud failed": "Lecture : échec",
+        "Reading aloud… %d %%": "Lecture à voix haute… %d %%",
+        "basic voice": "voix basique",
+        // Données
+        "data": "données",
+        "Data: the file could not be read": "Données : fichier illisible",
+        "JSON: invalid file (%@)": "JSON : fichier invalide (%@)",
+        "JSON: not a list of rows, no table to make": "JSON : pas une liste de lignes, aucun tableau possible",
+        "Data: the file is empty": "Données : le fichier est vide",
+        "line %d, column %d": "ligne %d, colonne %d",
+        "indented": "indenté",
+        "one line": "une ligne",
+        "commas": "virgules",
+        "semicolons": "points-virgules",
+        "tabs": "tabulations",
+        "Data URI: file too large (over 10 MB)": "Data URI : fichier trop gros (plus de 10 Mo)",
+        "Data URI copied · %@": "Data URI copiée · %@",
+        "heavy to inline": "lourde à intégrer",
         "Transcribing…": "Transcription…",
         "Extracting the audio…": "Extraction de l'audio…",
 

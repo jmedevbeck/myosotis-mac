@@ -64,6 +64,13 @@ enum PetalAction {
     case animatedGIF(fps: Int, width: Int)
     /// Speech to text, on the machine. `locale` nil means the system's.
     case transcribe(srt: Bool, locale: String?)
+    /// Text to speech, on the machine. `locale` nil means the text's own
+    /// language, detected.
+    case speak(locale: String?)
+    /// CSV, TSV or JSON rewritten in another of the three.
+    case data(DataJobs.Format)
+    /// The file as a `data:` URI, on the clipboard.
+    case dataURI(DataJobs.URIStyle)
     /// Unpack an archive next to itself.
     case extract
     /// Say what is inside an archive without unpacking it.
@@ -100,7 +107,11 @@ extension PetalAction {
              // action. Running the originals policy on top would be absurd.
              .airDrop, .moveTo, .terminal, .shelve,
              // You keep the recording. A transcript is not a replacement for it.
-             .transcribe:
+             .transcribe,
+             // Nor is a recording of it a replacement for the text.
+             .speak,
+             // The clipboard holds a copy; the file is still the source.
+             .dataURI:
             return false
         case let .pdfPages(_, _, onlyFirst):
             return !onlyFirst
@@ -283,6 +294,10 @@ enum Ring: Equatable {
             return Self.imageTools
         case (.convert, .archive), (.tools, .archive):
             return Self.archivePetals
+        case (.convert, .data):
+            return Self.dataConvert
+        case (.tools, .data):
+            return Self.dataTools
         }
     }
 
@@ -356,7 +371,15 @@ enum Ring: Equatable {
               action: .iconSet(ico: false),
               options: [PetalOption(label: "ICO", action: .iconSet(ico: true))],
               enabled: IconJobs.canWrite(ico: false)),
+        dataURIPetal,
     ]
+
+    /// For whoever writes HTML or CSS: the picture inlined, ready to paste.
+    private static let dataURIPetal =
+        Petal(label: "Data URI", sub: L("copy"),
+              action: .dataURI(.bare),
+              options: [PetalOption(label: "CSS", action: .dataURI(.css), sub: "url()"),
+                        PetalOption(label: "HTML", action: .dataURI(.img), sub: "<img>")])
 
     // MARK: Video
 
@@ -668,6 +691,7 @@ enum Ring: Equatable {
               action: .svgRaster(type: .png, width: nil, scale: 3)),
         Petal(label: L("Native size"), sub: "1×",
               action: .svgRaster(type: .png, width: nil, scale: 1)),
+        dataURIPetal,
     ]
 
     // MARK: Web pages
@@ -722,7 +746,18 @@ enum Ring: Equatable {
               action: .pdfFromDocument(paper: .a5)),
         Petal(label: "TXT", sub: L("plain text"),
               action: .documentText(format: .txt)),
+        readAloudPetal,
     ]
+
+    /// Same pair of languages as the transcription petals, the other way
+    /// round. The default is the language the text is written in.
+    private static var readAloudPetal: Petal {
+        Petal(label: L("Read aloud"), sub: "M4A",
+              action: .speak(locale: nil),
+              options: [PetalOption(label: "français", action: .speak(locale: "fr-FR")),
+                        PetalOption(label: "english", action: .speak(locale: "en-US"))],
+              enabled: !AVSpeechSynthesisVoice.speechVoices().isEmpty)
+    }
 
     // MARK: PDF
 
@@ -771,7 +806,27 @@ enum Ring: Equatable {
                             action: .pdfPages(type: .png, dpi: 300, onlyFirst: true))]),
         Petal(label: "TXT", sub: L("text layer"),
               action: .pdfTextLayer),
+        readAloudPetal,
     ]
+
+    // MARK: Data
+
+    /// The same three formats in both rings: a CSV can become JSON, but also
+    /// a CSV Excel opens, and a JSON can be re-indented as well as tabled.
+    private static let dataConvert: [Petal] = [
+        Petal(label: "JSON", sub: L("indented"),
+              action: .data(.json(indent: true)),
+              options: [PetalOption(label: L("compact"), action: .data(.json(indent: false)),
+                                    sub: L("one line"))]),
+        Petal(label: "CSV", sub: L("commas"),
+              action: .data(.csv(separator: ",", excel: false)),
+              options: [PetalOption(label: "Excel", action: .data(.csv(separator: ";", excel: true)),
+                                    sub: L("semicolons"))]),
+        Petal(label: "TSV", sub: L("tabs"),
+              action: .data(.csv(separator: "\t", excel: false))),
+    ]
+
+    private static let dataTools: [Petal] = dataConvert
 
     // MARK: Raw
 

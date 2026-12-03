@@ -224,6 +224,12 @@ enum PDFJobs {
         return (try? data.write(to: output)) == nil ? nil : output
     }
 
+    /// The words of a document, without its layout: what gets read aloud.
+    @MainActor
+    static func plainText(_ url: URL) -> String? {
+        readDocument(url)?.string
+    }
+
     /// AppKit guesses the format from the file. Plain text that it refuses
     /// (an unusual encoding, say) is retried by hand before giving up.
     @MainActor

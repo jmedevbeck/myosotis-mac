@@ -3,8 +3,8 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.14.5** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
-archives, transcription hors-ligne, deuxième anneau de réglages, taille de
+**v0.14.6** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+CSV et JSON, archives, transcription et lecture à voix haute hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
 dossiers surveillés qui convertissent tout seuls, toute l'interface en
@@ -21,6 +21,10 @@ demandent rien à installer :
   téléphone. La mise en page CSS est respectée, les scripts tournent, et rien
   n'est téléchargé. Le SVG passe par le même moteur : PNG à la taille voulue,
   tailles d'icône, ou PDF qui reste vectoriel.
+- **Un texte lu à voix haute.** Un document ou un PDF devient un `.m4a`, dit par
+  une voix de macOS, dans la langue du texte. Rien ne part sur le réseau.
+- **Pour qui écrit du code.** CSV ↔ JSON dans les deux sens, CSV pour Excel, et
+  une image ou un SVG en data URI dans le presse-papiers.
 
 Dépôt : <https://github.com/jmedevbeck/myosotis-mac>
 Ce que chaque version a changé : [CHANGELOG.md](CHANGELOG.md).
@@ -870,6 +874,39 @@ n'écrit rien — elle ne se rabat pas sur le réseau.
 | **Autorisation** | demandée au premier usage (`NSSpeechRecognitionUsageDescription`). Tant qu'elle n'est pas accordée, l'auto-test saute la partie réelle au lieu de bloquer sur une boîte de dialogue. **Et elle ne survit pas à une recompilation** : l'app étant signée par un certificat local, TCC épingle l'empreinte du binaire au lieu du certificat. Chaque `build.sh` la remet à zéro, donc la partie réelle est à redemander après chaque build. L'autorisation d'accessibilité, elle, tient. |
 | **Garde-fou** | 10 minutes par fichier. Une tâche de reconnaissance bloquée n'a ni erreur ni fin, et condamnerait la pétale. |
 
+## Lecture à voix haute, en local
+
+Un document (`.txt`, `.md`, `.rtf`, `.docx`, `.odt`…) ou un PDF → `.m4a`. Par
+`AVSpeechSynthesizer`, avec les voix déjà installées pour VoiceOver et le
+Contenu énoncé. Le son est écrit dans le fichier, jamais joué.
+
+| | |
+|---|---|
+| **Langue** | détectée dans le texte (`NaturalLanguage`). `français` et `english` en réglages pour forcer. |
+| **Voix** | la meilleure installée pour la langue : premium, puis améliorée, puis celle du système. Les voix gadget (Bells, Boing…) et Eloquence ne servent qu'en dernier recours. |
+| **Voix basique** | la carte de résultat le dit. Une voix premium se télécharge dans Réglages Système → Accessibilité → Contenu énoncé → Voix du système → Gérer les voix. |
+| **Long texte** | découpé par paragraphes, environ 1 500 caractères par morceau. La carte suit l'avancement. |
+| **Garde-fou** | 20 s sans un seul échantillon et le morceau est abandonné : une voix listée mais pas vraiment installée ne bloque pas la pétale. |
+| **Mesuré** | une phrase de 6,3 s générée en 0,8 s, voix Thomas, sur M-series. |
+
+## CSV, JSON et data URI
+
+Un `.csv`, `.tsv` ou `.json` a son propre anneau : **JSON** (indenté ou compact),
+**CSV** (virgules, ou **Excel** : points-virgules, CRLF et BOM pour que les accents
+passent), **TSV**. Les trois marchent depuis n'importe lequel des trois.
+
+| | |
+|---|---|
+| **Ordre des colonnes** | gardé. Le JSON est lu par un analyseur maison : `JSONSerialization` oublie l'ordre des clés, et l'ordre des clés est l'ordre des colonnes. |
+| **Types** | une cellule devient nombre ou booléen seulement si rien ne se perd : `045`, `1e3` et un identifiant à 20 chiffres restent du texte. |
+| **JSON → CSV** | liste d'objets (colonnes = union des clés, dans l'ordre), liste de listes, ou liste de valeurs. Un tableau imbriqué reste en JSON dans sa cellule. |
+| **Encodage** | UTF-8, puis Windows-1252 (un CSV sorti d'Excel français), puis Latin-1. |
+| **Erreur** | un JSON cassé dit la ligne et la colonne. Un JSON qui n'est pas une liste le dit aussi. |
+
+**Data URI** : dans l'anneau outils des images et des SVG. `data:…;base64,…` brut,
+ou prêt à coller en CSS (`url(…)`) ou en HTML (`<img>`). Au-delà de 32 Ko la
+carte prévient que c'est lourd à intégrer ; au-delà de 10 Mo rien n'est copié.
+
 ## Audio : le débit AAC n'est qu'une demande
 
 La pétale M4A dit « AAC 256k ». Ce n'est pas un contrat : AAC refuse un débit
@@ -1117,6 +1154,8 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `Sources/Myosotis/GIFJobs.swift` | GIF animé par ImageIO, depuis vidéo / séquence / images |
 | `Sources/Myosotis/Archives.swift` | extraire et lister, par `ditto` et `tar` |
 | `Sources/Myosotis/SpeechJobs.swift` | transcription hors-ligne, TXT et SRT |
+| `Sources/Myosotis/VoiceJobs.swift` | lecture à voix haute hors-ligne, M4A |
+| `Sources/Myosotis/DataJobs.swift` | CSV ↔ JSON, data URI |
 | `Sources/Myosotis/FileActions.swift` | AirDrop, déplacer vers…, Terminal ici |
 | `Sources/Myosotis/Shelf.swift` | l'étagère : stockage, panneau, glisser sortant |
 | `Sources/Myosotis/Recipes.swift` | une pétale nommée et gardée |

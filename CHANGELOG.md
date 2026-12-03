@@ -8,11 +8,52 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4 et 0.14.5. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5 et 0.14.6. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.14.6 — build 27 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.14.6)
+
+### Lire un texte à voix haute
+
+Le chemin inverse de la transcription. Un document ou un PDF, dans l'anneau
+outils, pétale **Lire à voix haute** → un `.m4a` à côté.
+
+- **La langue du texte est détectée**, la voix suit. `français` et `english` en
+  réglages pour forcer.
+- **La meilleure voix installée** est choisie : premium, puis améliorée. Quand
+  il n'y a qu'une voix basique, la carte de résultat le dit.
+- **Tout reste sur le Mac.** Ce sont les voix de macOS, rien n'est envoyé.
+
+### CSV ↔ JSON
+
+Les `.csv`, `.tsv` et `.json` ont leur propre anneau : **JSON** indenté ou
+compact, **CSV**, **CSV pour Excel** (points-virgules, accents gardés), **TSV**.
+
+- **L'ordre des colonnes est gardé**, dans les deux sens.
+- **Un code postal comme `045` reste du texte.** Seul devient nombre ce qui ne
+  perd rien à l'être.
+- **Un CSV sorti d'un Excel français** (Windows-1252, points-virgules) est lu
+  correctement.
+- **Un JSON cassé dit où** : ligne et colonne.
+
+### Data URI
+
+Une image ou un SVG, dans l'anneau outils : **Data URI** met
+`data:image/…;base64,…` dans le presse-papiers. En réglages, la même chose
+prête à coller en CSS ou en HTML.
+
+### Vérifié
+
+Auto-test : 560 ok, 0 échec. Nouveaux contrôles : analyse CSV (guillemets,
+retours à la ligne, CRLF, séparateur deviné), aller-retour CSV → JSON → CSV,
+JSON invalide refusé (dont 5 000 niveaux d'imbrication, sans planter), Excel,
+Windows-1252, data URI décodée et comparée au fichier, lecture réelle d'un
+`.txt`, `.rtf`, `.docx` et d'un PDF avec durée mesurée.
 
 ---
 

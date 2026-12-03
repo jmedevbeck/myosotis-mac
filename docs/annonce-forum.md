@@ -48,8 +48,13 @@ Deux usages qu'on n'attend pas d'un convertisseur :
   la grille CSS est mise en page et les scripts tournent, comme dans Safari.
   Rien n'est téléchargé pendant la conversion. Un `.svg` passe par le même
   moteur : PNG à la taille voulue, ou PDF vectoriel.
+- **Un texte lu à voix haute.** Un document ou un PDF ressort en `.m4a`, dit
+  par une voix de macOS dans la langue du texte. Hors ligne, comme la
+  transcription.
+- **Pour les devs.** CSV ↔ JSON (et CSV pour Excel), et une image en data URI
+  dans le presse-papiers.
 
-Images et RAW, vidéo, audio, séquences EXR/DPX, documents, PDF, archives.
+Images et RAW, vidéo, audio, séquences EXR/DPX, documents, PDF, CSV/JSON, archives.
 Interface en français ou en anglais.
 
 ---

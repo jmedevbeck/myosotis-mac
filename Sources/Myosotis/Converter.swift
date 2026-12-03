@@ -369,6 +369,83 @@ enum Converter {
             }
             return outcome
 
+        case let .speak(localeID):
+            var outcome = Outcome()
+            var last: VoiceJobs.Spoken?
+            var failure: VoiceJobs.Failure?
+            for url in urls {
+                let target = output(for: url, ext: "m4a")
+                switch await VoiceJobs.speak(url, localeID: localeID, to: target, report: report) {
+                case let .success(spoken):
+                    outcome.done += 1
+                    last = spoken
+                case let .failure(reason):
+                    outcome.failed += 1
+                    failure = reason
+                }
+            }
+            if outcome.done == 0, let failure {
+                outcome.message = failure.message
+            } else {
+                outcome.message = summary(outcome, verb: petal.label,
+                                          lastOutput: last?.url, total: urls.count)
+                if let last {
+                    outcome.message += " · " + last.voice
+                    // Worth saying every time: the fix is one download away.
+                    if last.basic { outcome.message += " · " + L("basic voice") }
+                }
+            }
+            return outcome
+
+        case let .data(format):
+            var outcome = Outcome()
+            var last: URL?
+            var failure: DataJobs.Failure?
+            for url in urls {
+                let stem = url.deletingPathExtension().lastPathComponent
+                // Same extension in and out (CSV → CSV for Excel, JSON
+                // re-indented): say what changed rather than "(1)".
+                var base = stem
+                if case .csv(_, true) = format { base += " excel" }
+                else if case .json(false) = format { base += " min" }
+                let target = Converter.output(in: destinationDirectory(for: url),
+                                              base: base, ext: format.ext)
+                switch DataJobs.convert(url, to: format, output: target) {
+                case let .success(written):
+                    outcome.done += 1
+                    last = written
+                case let .failure(reason):
+                    outcome.failed += 1
+                    failure = reason
+                }
+            }
+            if outcome.done == 0, let failure {
+                outcome.message = failure.message
+            } else {
+                outcome.message = summary(outcome, verb: petal.label,
+                                          lastOutput: last, total: urls.count)
+            }
+            return outcome
+
+        case let .dataURI(style):
+            let uris = urls.compactMap { DataJobs.dataURI($0, style: style) }
+            guard !uris.isEmpty else {
+                return Outcome(failed: urls.count,
+                               message: L("Data URI: file too large (over 10 MB)"))
+            }
+            let text = uris.joined(separator: "\n")
+            await MainActor.run {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+            let size = ByteCountFormatter.string(fromByteCount: Int64(text.utf8.count),
+                                                 countStyle: .file)
+            var message = L("Data URI copied · %@", size)
+            if text.utf8.count > DataJobs.heavyURI {
+                message += " · " + L("heavy to inline")
+            }
+            return Outcome(done: uris.count, failed: urls.count - uris.count, message: message)
+
         case .extract:
             var outcome = Outcome()
             var last: URL?

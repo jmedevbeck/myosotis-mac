@@ -88,6 +88,14 @@ enum SelfTest {
         // The PDF ring gets both files at once: "Fusionner" needs two.
         matrix.append((.pdf, pdfs))
         if let archive { matrix.append((.archive, [archive])) }
+        // A table both ways round: every data petal must work from either.
+        if let (csv, json) = makeData(in: directory) {
+            matrix.append((.data, [csv]))
+            matrix.append((.data, [json]))
+        } else {
+            say("FIXTURE données : ÉCHEC")
+            failures += 1
+        }
 
         for (kind, fixtures) in matrix {
             say("")
@@ -138,6 +146,15 @@ enum SelfTest {
         say("")
         say("=== TRANSCRIPTION ===")
         await speechChecks(in: directory.appendingPathComponent("parole"))
+
+        say("")
+        say("=== LECTURE À VOIX HAUTE ===")
+        await voiceChecks(documents: documents, pdfs: pdfs,
+                          in: directory.appendingPathComponent("voix"))
+
+        say("")
+        say("=== CSV, JSON, DATA URI ===")
+        await dataChecks(image: image, in: directory.appendingPathComponent("donnees"))
 
         say("")
         say("=== ÉTAGÈRE, RECETTES, DOSSIERS SURVEILLÉS ===")
@@ -224,6 +241,12 @@ enum SelfTest {
             // shelf. Checked on its own instead.
             skips += 1
             say("\(marker) \(name) : ignoré (testé à part, pour ne pas polluer l'étagère)")
+            return
+        case .speak:
+            // Several seconds of synthesis per option and per fixture, for
+            // nothing the dedicated check does not already cover.
+            skips += 1
+            say("\(marker) \(name) : ignoré (testé à part)")
             return
         case .transcribe:
             // The tone fixture is a sine wave: "no speech recognised" is the
@@ -966,7 +989,7 @@ enum SelfTest {
         //    whose label never reached the table would show English in French.
         var untranslatedLabels: [String] = []
         for kind in [MediaKind.image, .video, .audio, .sequence, .document,
-                     .pdf, .raw, .archive, .other] {
+                     .pdf, .data, .raw, .archive, .other] {
             for ring in [Ring.convert, .tools, .actions] {
                 for petal in ring.petals(for: kind) {
                     Loc.preference = .en
@@ -1531,6 +1554,223 @@ enum SelfTest {
               await MainActor.run { service.runningCount } == 0)
     }
 
+    /// A small table with the cases that break naive converters: a comma and
+    /// a quote inside a cell, a line break inside a cell, accents, a leading
+    /// zero that must stay text.
+    static func makeData(in root: URL) -> (URL, URL)? {
+        let csv = root.appendingPathComponent("tableau.csv")
+        let json = root.appendingPathComponent("liste.json")
+        let table = "nom,ville,code,note\n"
+            + "\"Dupont, Jean\",Orléans,045,12.5\n"
+            + "\"Martin \"\"Jo\"\"\",Nîmes,30000,true\n"
+            + "Léa,\"Saint-\nÉtienne\",42000,\n"
+        let list = #"[{"id": 1, "nom": "Zoé", "tags": ["a", "b"]}, {"id": 2, "nom": "Paul", "ville": "Lyon"}]"#
+        do {
+            try table.write(to: csv, atomically: true, encoding: .utf8)
+            try list.write(to: json, atomically: true, encoding: .utf8)
+        } catch { return nil }
+        return (csv, json)
+    }
+
+    private static func dataChecks(image: URL, in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        guard let (csv, json) = makeData(in: root) else {
+            check("fixtures de données", false); return
+        }
+        check("un .csv est une donnée", MediaKind.of(csv) == .data)
+        check("un .json est une donnée", MediaKind.of(json) == .data)
+        check("un .tsv aussi", MediaKind.of(URL(fileURLWithPath: "/x/a.tsv")) == .data)
+
+        // The parser, on the cases that matter.
+        let rows = CSV.parse((try? String(contentsOf: csv, encoding: .utf8)) ?? "", separator: ",")
+        check("CSV : 4 lignes, guillemets et retour à la ligne compris", rows.count == 4)
+        check("CSV : virgule dans une cellule", rows.count > 1 && rows[1][0] == "Dupont, Jean")
+        check("CSV : guillemets doublés", rows.count > 2 && rows[2][0] == "Martin \"Jo\"")
+        check("CSV : retour à la ligne dans une cellule",
+              rows.count > 3 && rows[3][1] == "Saint-\nÉtienne")
+        check("CSV : cellule vide en fin de ligne", rows.count > 3 && rows[3].count == 4)
+        check("séparateur ; deviné", CSV.guessSeparator("a;b;c\n1;2;3") == ";")
+        check("séparateur tabulation deviné", CSV.guessSeparator("a\tb\n1\t2") == "\t")
+        check("une virgule entre guillemets ne compte pas",
+              CSV.guessSeparator("\"a,b,c\";d\n") == ";")
+        check("CSV sans retour final", CSV.parse("a,b\n1,2", separator: ",").count == 2)
+        check("CSV en CRLF", CSV.parse("a,b\r\n1,2\r\n", separator: ",") == [["a", "b"], ["1", "2"]])
+
+        // Types: only what survives the round trip.
+        check("045 reste du texte", DataJobs.typed("045") == .string("045"))
+        check("12.5 devient un nombre", DataJobs.typed("12.5") == .number("12.5"))
+        check("true devient un booléen", DataJobs.typed("true") == .bool(true))
+        check("un identifiant à 20 chiffres reste du texte",
+              DataJobs.typed("12345678901234567890") == .string("12345678901234567890"))
+        check("1e3 reste du texte", DataJobs.typed("1e3") == .string("1e3"))
+
+        // The JSON parser keeps key order and refuses what is not JSON.
+        let parsed = try? JSONParser.parse(#"{"z": 1, "a": [true, null, "é\u00e9\ud83d\ude00"], "m": -0.5e2}"#)
+        if case let .object(pairs)? = parsed {
+            check("JSON : ordre des clés gardé", pairs.map(\.0) == ["z", "a", "m"])
+            check("JSON : échappements et paires de substitution",
+                  pairs[1].1 == .array([.bool(true), .null, .string("éé😀")]))
+            check("JSON : nombre gardé tel qu'écrit", pairs[2].1 == .number("-0.5e2"))
+        } else {
+            check("JSON valide lu", false)
+        }
+        for bad in ["{\"a\": 1,}", "[1 2]", "{'a': 1}", "\"x\ny\"", "01", "[1] x"] {
+            check("JSON invalide refusé : \(bad.replacingOccurrences(of: "\n", with: "⏎"))",
+                  (try? JSONParser.parse(bad)) == nil)
+        }
+        let deep = String(repeating: "[", count: 5_000) + String(repeating: "]", count: 5_000)
+        check("JSON imbriqué 5 000 fois refusé sans planter", (try? JSONParser.parse(deep)) == nil)
+
+        // CSV → JSON → CSV gives the same table back.
+        let toJSON = root.appendingPathComponent("aller.json")
+        guard case .success = DataJobs.convert(csv, to: .json(indent: true), output: toJSON),
+              let text = try? String(contentsOf: toJSON, encoding: .utf8) else {
+            check("CSV → JSON", false); return
+        }
+        check("CSV → JSON : JSON valide pour le système aussi",
+              (try? JSONSerialization.jsonObject(with: Data(text.utf8))) != nil)
+        check("CSV → JSON : le code postal garde son zéro", text.contains(#""code": "045""#))
+        check("CSV → JSON : la note est un nombre", text.contains(#""note": 12.5"#))
+        let back = root.appendingPathComponent("retour.csv")
+        guard case .success = DataJobs.convert(toJSON, to: .csv(separator: ",", excel: false),
+                                               output: back),
+              let again = try? String(contentsOf: back, encoding: .utf8) else {
+            check("JSON → CSV", false); return
+        }
+        check("CSV → JSON → CSV : même tableau",
+              CSV.parse(again, separator: ",") == rows)
+
+        // JSON with uneven objects: the columns are the union, in order.
+        let table = root.appendingPathComponent("liste.csv")
+        if case .success = DataJobs.convert(json, to: .csv(separator: ",", excel: false),
+                                            output: table),
+           let out = try? String(contentsOf: table, encoding: .utf8) {
+            let lines = CSV.parse(out, separator: ",")
+            check("JSON → CSV : colonnes réunies dans l'ordre",
+                  lines.first == ["id", "nom", "tags", "ville"])
+            check("JSON → CSV : un tableau imbriqué reste en JSON dans sa cellule",
+                  lines.count > 1 && lines[1][2] == #"["a","b"]"#)
+            check("JSON → CSV : une clé absente donne une cellule vide",
+                  lines.count > 1 && lines[1][3] == "")
+        } else {
+            check("JSON → CSV", false)
+        }
+
+        // Excel's dialect: BOM, semicolons, CRLF.
+        let excel = root.appendingPathComponent("excel.csv")
+        if case .success = DataJobs.convert(csv, to: .csv(separator: ";", excel: true),
+                                            output: excel),
+           let bytes = try? Data(contentsOf: excel) {
+            check("Excel : BOM UTF-8 en tête", bytes.starts(with: [0xEF, 0xBB, 0xBF]))
+            let out = String(decoding: bytes.dropFirst(3), as: UTF8.self)
+            check("Excel : points-virgules et CRLF", out.hasPrefix("nom;ville;code;note\r\n"))
+        } else {
+            check("CSV pour Excel", false)
+        }
+
+        // A CSV saved by a French Excel: Windows-1252, semicolons.
+        let legacy = root.appendingPathComponent("ancien.csv")
+        try? "nom;ville\nÉlise;Besançon\n".data(using: .windowsCP1252)?.write(to: legacy)
+        let fromLegacy = root.appendingPathComponent("ancien.json")
+        if case .success = DataJobs.convert(legacy, to: .json(indent: false), output: fromLegacy),
+           let out = try? String(contentsOf: fromLegacy, encoding: .utf8) {
+            check("CSV Windows-1252 lu, accents compris",
+                  out == #"[{"nom":"Élise","ville":"Besançon"}]"# + "\n")
+        } else {
+            check("CSV Windows-1252", false)
+        }
+
+        // What cannot be a table says so.
+        let scalar = root.appendingPathComponent("nombre.json")
+        try? "42".write(to: scalar, atomically: true, encoding: .utf8)
+        check("un JSON qui n'est pas une liste : refusé, avec la raison",
+              DataJobs.convert(scalar, to: .csv(separator: ",", excel: false),
+                               output: root.appendingPathComponent("x.csv")) == .failure(.notTabular))
+        let broken = root.appendingPathComponent("casse.json")
+        try? "{\n  \"a\": 1,\n  \"b\" 2\n}".write(to: broken, atomically: true, encoding: .utf8)
+        check("un JSON cassé dit où",
+              DataJobs.convert(broken, to: .json(indent: true),
+                               output: root.appendingPathComponent("y.json"))
+                == .failure(.badJSON(L("line %d, column %d", 3, 7))))
+
+        // Data URI.
+        if let uri = DataJobs.dataURI(image, style: .bare),
+           let comma = uri.firstIndex(of: ",") {
+            check("data URI : type MIME de l'image", uri.hasPrefix("data:image/png;base64,"))
+            let decoded = Data(base64Encoded: String(uri[uri.index(after: comma)...]))
+            check("data URI : le base64 redonne le fichier", decoded == (try? Data(contentsOf: image)))
+        } else {
+            check("data URI", false)
+        }
+        check("data URI CSS", DataJobs.dataURI(image, style: .css)?.hasPrefix("url(\"data:") == true)
+        check("data URI <img>", DataJobs.dataURI(image, style: .img)?.hasPrefix("<img src=\"data:") == true)
+        check("data URI d'un SVG : image/svg+xml",
+              DataJobs.mimeType(for: URL(fileURLWithPath: "/x/a.svg")) == "image/svg+xml")
+    }
+
+    /// Text to speech, written to a file and then measured: it must last a
+    /// believable time for the sentence it says.
+    private static func voiceChecks(documents: [URL], pdfs: [URL], in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        check("langue détectée : français",
+              VoiceJobs.detectLanguage("Bonjour, ceci est une phrase écrite en français.") == "fr")
+        check("langue détectée : anglais",
+              VoiceJobs.detectLanguage("Hello, this is a sentence written in English.") == "en")
+        let long = String(repeating: "Une phrase assez courte. ", count: 400)
+        let chunks = VoiceJobs.chunked(long + "\n\nFin.")
+        check("un long texte est découpé", chunks.count > 1)
+        check("rien n'est perdu au découpage",
+              chunks.joined().filter { !$0.isWhitespace }
+                == (long + "Fin.").filter { !$0.isWhitespace })
+
+        guard VoiceJobs.canSpeak("fr") || VoiceJobs.canSpeak("en") else {
+            skips += 1
+            say("  · lecture à voix haute : ignorée (aucune voix sur cette machine)")
+            return
+        }
+        let language = VoiceJobs.canSpeak("fr") ? "fr" : "en"
+        let sentence = language == "fr"
+            ? "Bonjour. Ceci est un test de lecture à voix haute. Myosotis écrit le son à côté du fichier."
+            : "Hello. This is a read aloud test. Myosotis writes the sound next to the file."
+        let source = root.appendingPathComponent("phrase.txt")
+        try? sentence.write(to: source, atomically: true, encoding: .utf8)
+
+        let target = root.appendingPathComponent("phrase.m4a")
+        let started = Date()
+        let result = await VoiceJobs.speak(source, localeID: nil, to: target, report: { _ in })
+        let elapsed = Date().timeIntervalSince(started)
+        guard case let .success(spoken) = result else {
+            if case let .failure(reason) = result { check("lecture : \(reason.message)", false) }
+            return
+        }
+        say("  voix : \(spoken.voice)\(spoken.basic ? " (basique)" : "") · "
+            + String(format: "%.1f s", elapsed))
+        if let file = try? AVAudioFile(forReading: spoken.url) {
+            let seconds = Double(file.length) / file.fileFormat.sampleRate
+            check(String(format: "M4A lisible, %.1f s de parole", seconds), seconds > 2 && seconds < 30)
+        } else {
+            check("M4A lisible", false)
+        }
+
+        // Every document fixture and a PDF, through the petal itself.
+        for url in documents + pdfs.prefix(1) {
+            let petal = Petal(label: "Lire", sub: nil, action: .speak(locale: nil))
+            let outcome = await Converter.execute(petal, on: [url], report: { _ in })
+            check("lecture de \(url.lastPathComponent) : \(outcome.message)",
+                  outcome.done == 1 && outcome.failed == 0)
+        }
+
+        // Nothing to say: said, not an empty file.
+        let blank = root.appendingPathComponent("vide.txt")
+        try? "   \n\n".write(to: blank, atomically: true, encoding: .utf8)
+        let silent = root.appendingPathComponent("vide.m4a")
+        check("un fichier sans texte est refusé",
+              await VoiceJobs.speak(blank, localeID: nil, to: silent, report: { _ in })
+                == .failure(.noText))
+        check("… et rien n'est écrit", !FileManager.default.fileExists(atPath: silent.path))
+    }
+
     /// Speech to text. The fixture is spoken by `say`, so the check is
     /// end-to-end: synthesised voice in, real transcript out.
     private static func speechChecks(in root: URL) async {
@@ -2085,7 +2325,7 @@ enum SelfTest {
         // The drawing cuts what does not fit in the middle: "Taille…gine" is
         // not a label, and nothing else would catch it.
         let kinds: [MediaKind] = [.image, .video, .audio, .sequence, .document,
-                                  .vector, .web, .pdf, .raw, .archive]
+                                  .vector, .web, .pdf, .data, .raw, .archive]
         let labelFont = NSFont.systemFont(ofSize: 12, weight: .medium)
         let subFont = NSFont.systemFont(ofSize: 10, weight: .regular)
         var cut: [String] = []
