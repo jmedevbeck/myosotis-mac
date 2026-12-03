@@ -83,6 +83,18 @@ dessin coupe au milieu ce qui déborde, et « Taille…gine » n'est pas un libe
 Elle a refusé « sans marge », trop large d'un point. **459 ok, 0 échec, 87
 ignoré.**
 
+### La mise à jour dit ce qu'elle apporte
+
+Quand une version est disponible, la boîte « Installer la version … ? » montre
+le journal de chaque version entre celle installée et la nouvelle, la plus
+récente d'abord. Sauter de 0.14.1 à 0.14.5, c'est lire 0.14.5, 0.14.4, 0.14.3 et
+0.14.2. Le texte vient de ce fichier, lu au tag de la release : les versions
+jamais publiées y sont aussi, alors qu'une release GitHub n'existe que pour
+quelques-unes. Si GitHub ne répond pas, la mise à jour est proposée sans notes.
+
+`tools/release.sh` refuse maintenant de publier une version qui n'a pas sa
+section ici. Cinq vérifications de plus. **464 ok, 0 échec, 87 ignoré.**
+
 ### Ce qu'on peut vérifier sans me croire sur parole
 
 Rien ne change dans l'app elle-même. Aucun de ces trois points ne remplace une

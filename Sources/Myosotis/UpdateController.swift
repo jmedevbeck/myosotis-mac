@@ -69,13 +69,96 @@ final class UpdateController {
             checkNowAndReport()
             return
         }
-        let alert = NSAlert()
-        alert.messageText = L("Install version %@?", release.version)
-        alert.informativeText = L("Myosotis will download it, replace itself and reopen. It takes a few seconds.")
-        alert.addButton(withTitle: L("Install"))
-        alert.addButton(withTitle: L("Later"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        install(release)
+        Task { @MainActor in
+            let notes = await Updater.notes(for: release)
+            let alert = NSAlert()
+            alert.messageText = L("Install version %@?", release.version)
+            alert.informativeText = L("Myosotis will download it, replace itself and reopen. It takes a few seconds.")
+            if !notes.isEmpty {
+                alert.accessoryView = Self.notesView(notes)
+            }
+            alert.addButton(withTitle: L("Install"))
+            alert.addButton(withTitle: L("Later"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            self.install(release)
+        }
+    }
+
+    // MARK: - What's new
+
+    /// Every version between the installed one and the update, newest first,
+    /// in a scrolling box: three skipped versions can be a long read.
+    private static func notesView(_ notes: [Updater.Note]) -> NSView {
+        let text = NSMutableAttributedString()
+        for (index, note) in notes.enumerated() {
+            if index > 0 { text.append(NSAttributedString(string: "\n\n")) }
+            text.append(NSAttributedString(string: L("Version %@", note.version) + "\n",
+                                           attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold),
+                                                        .foregroundColor: NSColor.labelColor]))
+            text.append(render(note.text))
+        }
+
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 260))
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.textContainerInset = NSSize(width: 6, height: 6)
+        view.textStorage?.setAttributedString(text)
+        view.isVerticallyResizable = true
+        view.autoresizingMask = [.width]
+        view.textContainer?.widthTracksTextView = true
+
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: 260))
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.documentView = view
+        return scroll
+    }
+
+    /// The little Markdown CHANGELOG.md uses: "###" headings, "-" bullets,
+    /// and inline bold, italics, code and links.
+    private static func render(_ markdown: String) -> NSAttributedString {
+        let body = NSFont.systemFont(ofSize: 12)
+        let out = NSMutableAttributedString()
+        for (index, raw) in markdown.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if index > 0 { out.append(NSAttributedString(string: "\n")) }
+            var line = String(raw)
+            var font = body
+            if line.hasPrefix("### ") {
+                line.removeFirst(4)
+                font = .systemFont(ofSize: 12, weight: .semibold)
+            } else if line.hasPrefix("- ") {
+                line = "•  " + line.dropFirst(2)
+            }
+            let options = AttributedString.MarkdownParsingOptions(
+                interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            let parsed = (try? NSMutableAttributedString(
+                AttributedString(markdown: line, options: options)))
+                ?? NSMutableAttributedString(string: line)
+            let range = NSRange(location: 0, length: parsed.length)
+            parsed.addAttribute(.foregroundColor, value: NSColor.labelColor, range: range)
+            // Keep the parser's bold and italics, at the size chosen here.
+            parsed.enumerateAttribute(.font, in: range) { value, sub, _ in
+                let traits = (value as? NSFont)?.fontDescriptor.symbolicTraits ?? []
+                let descriptor = font.fontDescriptor.withSymbolicTraits(traits)
+                parsed.addAttribute(.font, value: NSFont(descriptor: descriptor, size: font.pointSize) ?? font,
+                                    range: sub)
+            }
+            parsed.enumerateAttribute(.inlinePresentationIntent, in: range) { value, sub, _ in
+                guard let raw = value as? UInt,
+                      InlinePresentationIntent(rawValue: raw).contains(.stronglyEmphasized) ||
+                      InlinePresentationIntent(rawValue: raw).contains(.emphasized) else { return }
+                var traits: NSFontDescriptor.SymbolicTraits = []
+                let intent = InlinePresentationIntent(rawValue: raw)
+                if intent.contains(.stronglyEmphasized) { traits.insert(.bold) }
+                if intent.contains(.emphasized) { traits.insert(.italic) }
+                let descriptor = font.fontDescriptor.withSymbolicTraits(traits)
+                parsed.addAttribute(.font, value: NSFont(descriptor: descriptor, size: font.pointSize) ?? font,
+                                    range: sub)
+            }
+            out.append(parsed)
+        }
+        return out
     }
 
     private func checkNowAndReport() {

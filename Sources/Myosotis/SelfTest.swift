@@ -1061,6 +1061,54 @@ enum SelfTest {
               Updater.release(fromJSON: json("pas du json")) == nil)
         check("une réponse vide ne donne rien", Updater.release(fromJSON: Data()) == nil)
 
+        // What the update brings: every version skipped, newest first, and
+        // nothing that is not a version.
+        let changelog = """
+        # Journal des versions
+
+        ---
+
+        ## Pas encore publié
+
+        Rien de sûr.
+
+        ---
+
+        ## 0.14.10 — build 30 · [release GitHub](https://example.invalid)
+
+        **Dix.**
+
+        ---
+
+        ## 0.14.9 — build 29 · non publiée
+
+        - neuf
+
+        ---
+
+        ## 0.14.8 — build 28
+
+        Huit.
+
+        ---
+
+        ## L'audit
+
+        Pas une version.
+        """
+        let skipped = Updater.notes(fromChangelog: changelog, after: "0.14.8", upTo: "0.14.10")
+        check("le changelog donne les versions sautées, la plus récente d'abord",
+              skipped.map(\.version) == ["0.14.10", "0.14.9"])
+        check("le texte d'une version est le sien, sans séparateur",
+              skipped.first?.text == "**Dix.**" && skipped.last?.text == "- neuf")
+        check("ni « pas encore publié » ni l'audit ne passent pour une version",
+              !skipped.contains { $0.text.contains("Rien de sûr") || $0.text.contains("Pas une version") })
+        check("rien au-delà de la version proposée",
+              Updater.notes(fromChangelog: changelog, after: "0.14.8", upTo: "0.14.9")
+                .map(\.version) == ["0.14.9"])
+        check("rien quand on est déjà à jour",
+              Updater.notes(fromChangelog: changelog, after: "0.14.10", upTo: "0.14.10").isEmpty)
+
         // The self-test runs both ways: as the bare executable, and as the
         // binary inside the app. Outside a bundle there is no version to
         // compare -- an app with no version must never decide that everything

@@ -292,6 +292,7 @@ remplit, « Mise à jour terminée », et Myosotis rouvre.
 | **`ditto`, jamais `unzip`** | c'est le seul qui préserve la signature d'un bundle. Avec `unzip`, la vérification échouerait pour la mauvaise raison. |
 | **Rien ne bouge avant d'avoir vérifié** | le téléchargement, le dépaquetage et le contrôle se font dans un dossier temporaire. L'app installée n'est touchée qu'après. |
 | **L'échange est un script** | un bundle ne peut pas se remplacer pendant que son exécutable tourne depuis lui. Un script attend la fin du processus, renomme l'ancienne, renomme la nouvelle, rouvre. Deux `mv` sur le même volume : la fenêtre où ni l'une ni l'autre n'est en place est aussi courte que possible. |
+| **Ce que la version apporte** | avant d'installer, la boîte montre la section de `CHANGELOG.md` de chaque version entre celle installée et la nouvelle, la plus récente d'abord, versions non publiées comprises. Le fichier est lu au tag de la release, sur le même hôte que la vérification. S'il ne vient pas, la mise à jour est proposée quand même, sans notes. `tools/release.sh` refuse de publier une version qui n'a pas sa section. |
 | **Rien sur toi ne part** | la requête ne porte qu'un `User-Agent` « Myosotis/version ». Pas de machine, pas d'identifiant, pas de compte. |
 
 ### Publier une release
