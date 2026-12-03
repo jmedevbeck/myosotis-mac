@@ -4,12 +4,15 @@ Port macOS de [ROSACE](https://artefactlab.studio/fr/rosace/) (ARTEFACT LAB) : u
 convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu tiens
 une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.10.2** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.11.0** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
-dossiers surveillés qui convertissent tout seuls — et toute l'interface en
-**français ou en anglais**.
+dossiers surveillés qui convertissent tout seuls, toute l'interface en
+**français ou en anglais**, et une mise à jour qui va se chercher elle-même sur
+GitHub.
+
+Dépôt : <https://github.com/jmedevbeck/rosace-mac>
 
 ## Lancer
 
@@ -207,9 +210,77 @@ grosse séquence qu'il contient.
 « Vérifier les trous » annonce la longueur, la plage et les images manquantes
 sans rien écrire. Utile avant un rendu : ffmpeg, lui, s'arrête au premier trou.
 
+## Mise à jour
+
+Rosace regarde ses propres releases GitHub : au lancement, puis au plus une fois
+toutes les six heures quand on ouvre le menu.
+
+Rien ne s'affiche tant qu'il n'y a rien. Quand il y a quelque chose, une ligne
+apparaît dans le menu — **Mise à jour disponible — 0.12.0**. Pas de fenêtre qui
+surgit, pas de badge : une ligne de plus, qu'on clique ou pas.
+
+Au clic : une confirmation, puis une petite fenêtre avec une barre qui se
+remplit, « Mise à jour terminée », et Rosace rouvre.
+
+### Ce qui garde ça honnête
+
+| | |
+|---|---|
+| **La signature est la seule chose qui compte** | la version téléchargée n'est installée que si `codesign` confirme qu'elle porte **le certificat de ce projet**, identifiant compris. Un zip substitué ou modifié échoue et part à la poubelle. Rien d'autre dans le transport n'est digne de confiance. |
+| **L'exigence est écrite en dur** | elle n'est pas lue sur l'app qui tourne. Sinon une app déjà remplacée pourrait se porter garante de son remplaçante. |
+| **`ditto`, jamais `unzip`** | c'est le seul qui préserve la signature d'un bundle. Avec `unzip`, la vérification échouerait pour la mauvaise raison. |
+| **Rien ne bouge avant d'avoir vérifié** | le téléchargement, le dépaquetage et le contrôle se font dans un dossier temporaire. L'app installée n'est touchée qu'après. |
+| **L'échange est un script** | un bundle ne peut pas se remplacer pendant que son exécutable tourne depuis lui. Un script attend la fin du processus, renomme l'ancienne, renomme la nouvelle, rouvre. Deux `mv` sur le même volume : la fenêtre où ni l'une ni l'autre n'est en place est aussi courte que possible. |
+| **Rien sur toi ne part** | la requête ne porte qu'un `User-Agent` « Rosace/version ». Pas de machine, pas d'identifiant, pas de compte. |
+
+### Publier une release
+
+```
+./tools/release.sh
+```
+
+Lit la version dans `Info.plist`, refuse si le tag existe ou si des
+modifications traînent, construit, passe l'autotest, **vérifie que la signature
+est bien celle que le moteur exige**, zippe avec `ditto` et crée la release.
+
+Les releases sont construites ici et pas sur un runner : l'app est signée avec
+le certificat local « Rosace Dev », et c'est exactement ce que le moteur de mise
+à jour contrôle. Un runner n'y a pas accès, donc une release construite là-bas
+ne pourrait jamais s'installer.
+
+## ffmpeg
+
+Sans lui : pas de WEBP, pas de VP9, pas d'AV1, pas d'Opus, pas de fondus, pas de
+denoise. Les pétales concernées n'apparaissent simplement pas.
+
+```
+brew install ffmpeg
+```
+
+Puis quitter et rouvrir Rosace. La ligne du menu passe de « ffmpeg : absent » à
+« ffmpeg : prêt ». Cliquer sur cette ligne quand il est absent copie la commande
+et ouvre le Terminal — Rosace ne l'exécute pas elle-même : installer un logiciel
+sur la machine de quelqu'un est sa décision, pas celle de l'app.
+
+**Ce n'est pas un codec à activer.** Vérifié sur macOS 27.2 : ImageIO *lit* le
+WebP mais ne sait pas l'*écrire*. Il écrit 22 types, WEBP n'en fait pas partie.
+Il n'y a donc rien à cocher dans le système ; ffmpeg est la seule voie.
+
+Rosace le cherche dans le bundle, puis `/opt/homebrew/bin`, `/usr/local/bin` et
+`/opt/local/bin`. Une app lancée depuis le Finder n'hérite pas du `PATH` du
+shell, d'où les chemins en dur.
+
 ## Apparence
 
 Menu de la barre → **Apparence**. Le choix est retenu entre deux lancements.
+
+Chaque ligne porte son aperçu, pour reconnaître un thème sans avoir à
+l'appliquer. Chacun montre ce que le réglage change vraiment : un thème change
+les couleurs, il a donc une rosette de six quartiers dans sa propre palette ; un
+style d'angles change la forme, il a donc trois tuiles de la bande des réglages,
+coupées à vif ou adoucies. Aucun des deux ne fait semblant d'être l'autre — une
+rosette de 24 points ne peut pas montrer honnêtement un arrondi de 14 points,
+alors elle n'essaie pas.
 
 | | |
 |---|---|
@@ -433,7 +504,7 @@ sur un calcul de bitrate maison.
 ./build.sh && dist/Rosace.app/Contents/MacOS/Rosace --selftest /tmp/rosace-test
 ```
 
-Onze phases, sortie 0 si tout passe :
+Douze phases, sortie 0 si tout passe :
 
 1. **Géométrie de la roue** — hit test angulaire à froid, sans fenêtre : pétale du
    haut, sens horaire, centre = annulation quand il n'y a rien à rejouer, et
@@ -515,7 +586,18 @@ Onze phases, sortie 0 si tout passe :
    nouveau n'est apparu, c'est-à-dire que le résultat n'est pas reconverti en
    boucle. Tout ce que cette phase touche dans les préférences est sauvegardé
    et remis en place.
-10. **Les deux langues** — les 191 traductions, une par une, pas un
+10. **Mise à jour** — tout ce qui se décide sans réseau. La comparaison de
+   versions, y compris les cas qu'une comparaison de chaînes rate (0.2.10 contre
+   0.2.9, 1.0.0 contre 0.99.99, le « v » du tag, une version courte complétée par
+   des zéros). Puis la lecture de la réponse de GitHub sur des JSON enregistrés :
+   la bonne release, le `.zip` et pas la première pièce jointe venue, un
+   brouillon ignoré, une release sans zip qui ne donne rien, du JSON qui n'en est
+   pas. Et deux garde-fous : sans bundle il n'y a pas de version installée — une
+   app sans version ne doit jamais conclure que tout est plus récent qu'elle — et
+   l'exigence de signature nomme bien l'identifiant et le certificat. Le
+   téléchargement et l'échange ne sont pas joués ici : ils demandent une vraie
+   release, et un test qui en simulerait une testerait la simulation.
+11. **Les deux langues** — les 191 traductions, une par une, pas un
    échantillon : chaque valeur française porte les mêmes `%@` et `%d`, dans le
    même ordre, que sa clé (une inversion est un crash dans `String(format:)`,
    pas un défaut cosmétique) ; aucune n'est vide ; aucune n'est restée identique
@@ -529,7 +611,7 @@ Onze phases, sortie 0 si tout passe :
    thèmes, langues, politique des originaux, angles — et le nom du dossier de
    sortie, qui doit changer avec la langue *et* rester reconnu sous ses deux
    orthographes.
-11. **Les originaux** — la corbeille est bien la corbeille : le fichier quitte son
+12. **Les originaux** — la corbeille est bien la corbeille : le fichier quitte son
    dossier, il est toujours là dans la corbeille, son contenu est intact. Plus
    les pétales qui ne doivent jamais consommer leur source. Et une empreinte
    SHA-256 de chaque entrée avant et après **chacune** des ~280 pétales tirées :
@@ -537,7 +619,9 @@ Onze phases, sortie 0 si tout passe :
 
 Les pétales indisponibles sur la machine sont comptées « ignoré », pas « échec ».
 
-Dernier passage (Apple Silicon, sans ffmpeg) : **354 ok, 0 échec, 87 ignoré**.
+Dernier passage (Apple Silicon, sans ffmpeg) : **371 ok, 0 échec, 87 ignoré**
+depuis le bundle, 370 en exécutable nu — l'écart est la version installée, qui
+n'existe que dans un bundle.
 
 Les 87 ignorés, et pourquoi :
 
@@ -562,6 +646,9 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `Sources/Rosace/WheelView.swift` | dessin de la roue, découpage des quartiers, éclosion, hit test |
 | `Sources/Rosace/Strings.swift` | la table de traduction et `L("…")` |
 | `Sources/Rosace/Theme.swift` | Nuit / Vitrail / Spectre, angles droits ou arrondis, persistance |
+| `Sources/Rosace/ThemeSwatch.swift` | les vignettes d'aperçu du menu Apparence |
+| `Sources/Rosace/Updater.swift` | releases GitHub, signature, échange du bundle |
+| `Sources/Rosace/UpdateController.swift` | la ligne du menu, la confirmation, la barre |
 | `Sources/Rosace/MediaKind.swift` | image / RAW / vidéo / audio / séquence / document / PDF / archive |
 | `Sources/Rosace/Petals.swift` | les anneaux et leurs options, par type de média |
 | `Sources/Rosace/Converter.swift` | dispatcher async, chemins de sortie, ffmpeg, ZIP |
@@ -586,6 +673,7 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `Resources/en.lproj`, `fr.lproj` | les seules chaînes que le système lit lui-même |
 | `tools/check-strings.sh` | clés `L("…")` des sources ↔ table de traduction |
 | `tools/make-signing-identity.sh` | le certificat qui fait survivre l'autorisation |
+| `tools/release.sh` | construit, vérifie la signature, publie la release |
 
 ## Pas encore fait
 
@@ -603,6 +691,9 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 
 ## Licence
 
-Code du port : à définir. ROSACE est une app d'ARTEFACT LAB — vérifier l'accord
-avant toute distribution publique. Si ffmpeg finit embarqué, sa licence (GPL selon
-le build) s'applique à la distribution.
+Code du port : à définir. ROSACE est une app d'ARTEFACT LAB — **l'accord n'a pas
+été vérifié** et ce dépôt est public depuis le 3 décembre 2026. À régler.
+
+ffmpeg n'est pas embarqué : il s'installe par Homebrew, chez l'utilisateur. Sa
+licence ne porte donc pas sur ce qui est distribué ici. Si un binaire finissait
+dans `vendor/`, ce ne serait plus vrai.

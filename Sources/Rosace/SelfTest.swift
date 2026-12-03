@@ -643,9 +643,19 @@ enum SelfTest {
               Updater.release(fromJSON: json("pas du json")) == nil)
         check("une réponse vide ne donne rien", Updater.release(fromJSON: Data()) == nil)
 
-        // Outside a bundle there is no version to compare, and an app with no
-        // version must never decide that everything is newer than it.
-        check("sans bundle, aucune version installée", Updater.currentVersion == nil)
+        // The self-test runs both ways: as the bare executable, and as the
+        // binary inside the app. Outside a bundle there is no version to
+        // compare -- an app with no version must never decide that everything
+        // is newer than it. Inside one, it has to be the plist's.
+        if let version = Updater.currentVersion {
+            let plist = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+            check("dans le bundle, la version est celle de l'Info.plist (\(version))",
+                  version == plist && !version.isEmpty)
+            check("et elle ne se croit pas plus récente qu'elle-même",
+                  !Updater.isNewer(version, than: version))
+        } else {
+            check("hors bundle, aucune version installée", true)
+        }
 
         // The gate is a literal, not something read from the running app: an
         // app that had already been replaced must not get to vouch for its own
