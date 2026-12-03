@@ -44,8 +44,26 @@ distante, avec la règle non. *Ce blocage n'a pas encore de test automatique.*
 pour prouver que la grille CSS a bien été mise en page, et une qui prouve que le
 script de la page a tourné. **441 ok, 0 échec, 87 ignoré.**
 
-Pas fait : le SVG. Il appartient à l'anneau image, pas à celui des pages, et
-c'est un autre changement.
+### Le SVG, par le même moteur
+
+Le SVG était listé comme pas faisable : ImageIO ne le lit ni ne l'écrit. La
+raison était juste, la conclusion fausse — WebKit dessine du SVG, et il est déjà
+dans l'app. Ce qui manquait était d'admettre qu'un SVG n'a pas de taille et
+qu'il faut la demander.
+
+Il a son propre anneau : PNG, JPG, HEIC, TIFF à 2×, 1024, 2048 ou 512 px ; les
+tailles d'icône 1024 à 128 ; Retina 3× et taille d'origine. Et un **PDF qui
+reste vectoriel**. Les trois tailles d'un même dessin ne s'écrasent pas, le nom
+porte la largeur.
+
+Au passage, un bug de rangement : pour le système un `.svg` est une
+`public.image`, donc il tombait dans l'anneau image, où ImageIO n'en lisait pas
+un seul.
+
+17 vérifications de plus, dont un pixel échantillonné pour prouver que le dessin
+est dessiné, l'alpha à 0 là où il n'y a rien, et un PDF fouillé à l'octet pour
+vérifier qu'il ne contient aucune image pixellisée. **458 ok, 0 échec, 87
+ignoré.**
 
 ### Ce qu'on peut vérifier sans me croire sur parole
 

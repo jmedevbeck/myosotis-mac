@@ -11,6 +11,10 @@ enum MediaKind: String {
     case sequence
     /// Word, RTF, ODT, Markdown or plain text: readable by AppKit's text system.
     case document
+    /// A drawing rather than a grid of pixels. Its own kind because the
+    /// question it raises is one no bitmap raises: *at what size?* An SVG has
+    /// no resolution, only proportions, so the ring asks.
+    case vector
     /// A page with a layout. Its own kind and not a document, because the two
     /// want opposite things: a document wants its text pulled out, a page wants
     /// to be *seen* -- and only a browser engine can show it as written.
@@ -29,6 +33,7 @@ enum MediaKind: String {
         case .sequence: return L("sequence")
         case .document: return L("document")
         case .web:      return L("web page")
+        case .vector:   return L("vector drawing")
         case .pdf:      return "PDF"
         case .raw:      return "RAW"
         case .archive:  return L("archive")
@@ -50,6 +55,10 @@ enum MediaKind: String {
         // Before the document check: HTML is in both lists, and the page is
         // what the user means when they drag one.
         if WebJobs.extensions.contains(ext) { return .web }
+        // Before the image check, and that is the point: an SVG *is* a
+        // public.image as far as the system is concerned, so it used to land in
+        // the image ring where ImageIO could not read a single one of them.
+        if WebJobs.vectorExtensions.contains(ext) { return .vector }
         if Archives.handles(url) { return .archive }
         if PDFJobs.documentExtensions.contains(ext) { return .document }
 

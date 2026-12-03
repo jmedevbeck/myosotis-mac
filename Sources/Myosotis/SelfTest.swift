@@ -154,6 +154,10 @@ enum SelfTest {
         await webChecks(in: directory.appendingPathComponent("web"))
 
         say("")
+        say("=== DESSINS VECTORIELS (SVG) ===")
+        await vectorChecks(in: directory.appendingPathComponent("vectoriel"))
+
+        say("")
         say("=== LES DIX CONSTATS DE L'AUDIT ===")
         await auditChecks(in: directory.appendingPathComponent("audit"))
 
@@ -525,6 +529,110 @@ enum SelfTest {
         check("une capture ne consomme jamais la page",
               PetalAction.webImage(type: .png, width: 800).replacesSource == false)
         check("mais le PDF, si", PetalAction.webPDF(paper: .a4).replacesSource)
+    }
+
+    /// SVG, which ImageIO cannot read at all.
+    ///
+    /// The README listed it as missing from the first version. What was missing
+    /// was never the format -- WebKit has drawn SVG for twenty years -- it was
+    /// the admission that an SVG is not a bitmap and the ring has to ask at
+    /// what size.
+    private static func vectorChecks(in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let drawing = root.appendingPathComponent("marque.svg")
+        // 100 x 50. Half of it painted, half of it nothing: one sample proves
+        // the drawing was drawn, the other proves the nothing stayed nothing.
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50">
+          <rect x="0" y="0" width="50" height="50" fill="#2A5BC9"/>
+        </svg>
+        """
+        guard (try? svg.write(to: drawing, atomically: true, encoding: .utf8)) != nil else {
+            check("fixture SVG", false); return
+        }
+
+        // --- Le routage, qui est la vraie correction -------------------------
+        check("un .svg est un dessin vectoriel", MediaKind.of(drawing) == .vector)
+        check("et plus une image, où ImageIO n'en lisait aucun",
+              MediaKind.of(drawing) != .image)
+
+        // --- À sa taille d'origine -------------------------------------------
+        let one = root.appendingPathComponent("un.png")
+        let madeOne = await WebJobs.rasterize(drawing, type: .png, width: nil,
+                                              scale: 1, to: one)
+        check("le SVG sort en PNG", madeOne != nil)
+        check("à l'échelle 1, il fait ses 100 px", pixelWidth(one) == 100)
+        check("et ses 50 px de haut",
+              imageProperty(one, kCGImagePropertyPixelHeight) == 50)
+        check("la moitié peinte est bleue — le dessin est vraiment dessiné",
+              near(pixel(one, x: 25, y: 25), r: 0x2A, g: 0x5B, b: 0xC9))
+        check("la moitié vide est restée transparente",
+              alpha(one, x: 75, y: 25) == 0)
+        check("et la moitié peinte, elle, est opaque",
+              alpha(one, x: 25, y: 25) == 255)
+
+        // --- Les autres tailles ------------------------------------------------
+        let two = root.appendingPathComponent("deux.png")
+        _ = await WebJobs.rasterize(drawing, type: .png, width: nil, scale: 2, to: two)
+        check("à l'échelle 2, il fait 200 px", pixelWidth(two) == 200)
+
+        let three = root.appendingPathComponent("trois.png")
+        _ = await WebJobs.rasterize(drawing, type: .png, width: nil, scale: 3, to: three)
+        check("à l'échelle 3, il fait 300 px", pixelWidth(three) == 300)
+
+        let fixed = root.appendingPathComponent("fixe.png")
+        _ = await WebJobs.rasterize(drawing, type: .png, width: 256, scale: 1, to: fixed)
+        check("à une largeur demandée, il fait exactement 256 px",
+              pixelWidth(fixed) == 256)
+        check("et il garde ses proportions : 128 px de haut",
+              imageProperty(fixed, kCGImagePropertyPixelHeight) == 128)
+
+        // --- JPG, qui n'a pas de transparence ----------------------------------
+        let jpg = root.appendingPathComponent("plat.jpg")
+        let madeJpg = await WebJobs.rasterize(drawing, type: .jpeg, width: 200,
+                                              scale: 1, to: jpg)
+        check("le SVG sort aussi en JPG", madeJpg != nil)
+        check("et le JPG est bien un JPG", imageType(jpg) == "public.jpeg")
+
+        // --- Le PDF, qui doit rester vectoriel ---------------------------------
+        let pdf = root.appendingPathComponent("dessin.pdf")
+        let madePdf = await WebJobs.pdf(drawing, paper: nil, to: pdf)
+        check("le SVG sort en PDF", madePdf != nil)
+        if madePdf != nil {
+            check("le PDF du dessin tient en une page",
+                  PDFDocument(url: pdf)?.pageCount == 1)
+            // La pétale dit « toujours vectoriel » : il faut donc le vérifier,
+            // pas le promettre. Un PDF qui aurait pixellisé le dessin porterait
+            // une image dans ses ressources.
+            let bytes = (try? Data(contentsOf: pdf)) ?? Data()
+            let text = String(decoding: bytes, as: UTF8.self)
+            check("et il ne contient aucune image pixellisée",
+                  !text.contains("/Subtype /Image") && !text.contains("/Subtype/Image"))
+        }
+    }
+
+    /// The alpha at a pixel. Transparency is the one property an SVG is most
+    /// often kept for, so it gets its own reader.
+    private static func alpha(_ url: URL, x: Int, y: Int) -> Int? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              x < image.width, y < image.height else { return nil }
+        var bytes = [UInt8](repeating: 0, count: 4)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: &bytes, width: 1, height: 1,
+                                      bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.draw(image, in: CGRect(x: -x, y: -(image.height - y - 1),
+                                       width: image.width, height: image.height))
+        return Int(bytes[3])
+    }
+
+    /// What a written file actually is, read back from the file itself rather
+    /// than from its extension.
+    private static func imageType(_ url: URL) -> String? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceGetType(source) as String?
     }
 
     /// The colour at a pixel, for checking that something was actually drawn
