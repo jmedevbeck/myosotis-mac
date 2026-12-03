@@ -74,11 +74,14 @@ func icon(side: CGFloat, bare: Bool, ink: Bool = false) -> NSBitmapImageRep {
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     NSGraphicsContext.current!.cgContext.clear(CGRect(x: 0, y: 0, width: side, height: side))
 
-    let inset = 100 * scale
-    let box = NSRect(x: inset, y: inset, width: side - inset*2, height: side - inset*2)
+    // Bord à bord. Une marge ici donnerait une icône dans l'icône : macOS
+    // applique sa propre forme au carré entier, et un carré arrondi dessiné en
+    // retrait flotte au milieu avec du vide autour -- ce que font les icônes
+    // bricolées et pas celles du système.
+    let box = NSRect(x: 0, y: 0, width: side, height: side)
     if !bare {
         let shape = NSBezierPath(roundedRect: box,
-                                 xRadius: 185 * scale, yRadius: 185 * scale)
+                                 xRadius: 229 * scale, yRadius: 229 * scale)
         shape.addClip()
         if ink {
             NSGradient(colors: [hex("#FFFFFF"), hex("#E4E8F0")])!.draw(in: box, angle: -90)
@@ -87,7 +90,7 @@ func icon(side: CGFloat, bare: Bool, ink: Bool = false) -> NSBitmapImageRep {
         }
     }
 
-    let markSide = box.width * 0.76
+    let markSide = box.width * 0.62
     let rect = NSRect(x: box.midX - markSide/2, y: box.midY - markSide/2,
                       width: markSide, height: markSide)
     // À 16 px, six pétales évidés ne tiennent pas : le trait et le vide qu'il
@@ -97,15 +100,15 @@ func icon(side: CGFloat, bare: Bool, ink: Bool = false) -> NSBitmapImageRep {
     if side <= 20 {
         (ink ? hex("#141A28") : NSColor.white).setFill()
         let c = CGPoint(x: box.midX, y: box.midY)
-        let ring = box.width * 0.32
-        let petal = box.width * 0.125
+        let ring = box.width * 0.26
+        let petal = box.width * 0.10
         for step in 0..<6 {
             let a = CGFloat.pi / 2 + CGFloat(step) / 6 * 2 * .pi
             NSBezierPath(ovalIn: NSRect(x: c.x + cos(a) * ring - petal,
                                         y: c.y + sin(a) * ring - petal,
                                         width: petal * 2, height: petal * 2)).fill()
         }
-        let heart = box.width * 0.105
+        let heart = box.width * 0.085
         NSBezierPath(ovalIn: NSRect(x: c.x - heart, y: c.y - heart,
                                     width: heart * 2, height: heart * 2)).fill()
         NSGraphicsContext.restoreGraphicsState()

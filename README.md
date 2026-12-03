@@ -355,7 +355,13 @@ doit continuer à tourner alors qu'une autre app possède le glisser.
 transparent. `tools/make-icon.sh` en fabrique `Resources/AppIcon.icns`. Il
 recadre d'abord sur l'encre — le fichier source a de larges marges vides, sans
 quoi la fleur sortirait minuscule au centre — puis repeint le trait en encre
-sombre et le pose sur un carré arrondi presque blanc, aux proportions macOS.
+sombre et le pose sur un carré arrondi presque blanc.
+
+Le carré va **bord à bord**, sans marge. Une marge donne une icône dans
+l'icône : macOS applique sa propre forme au carré entier, et un carré arrondi
+dessiné en retrait flotte au milieu avec du vide autour. C'est la différence
+visible entre une icône bricolée et les autres lignes de la liste
+Accessibilité.
 
 Le trait laissé pâle sur un fond sombre avait été essayé d'abord : le fond noir
 se voyait plus que le dessin. `./tools/make-icon.sh dark` refait cette version
