@@ -103,9 +103,16 @@ enum Updater {
         return .success(isNewer(release.version, than: installed) ? release : nil)
     }
 
-    /// Downloads, checks the signature, and stages the new app beside the old
-    /// one. Returns where it staged it; swapping happens on the way out.
-    static func stage(_ release: Release,
+    /// Downloads, checks the signature, and stages the new app **beside** the
+    /// installed one. Returns where it staged it; swapping happens on the way
+    /// out.
+    ///
+    /// Beside, and not in the temporary directory, for a concrete reason: the
+    /// temporary directory is usually on another volume, where a rename is not
+    /// a rename at all but a copy, and a copy that drops an extended attribute
+    /// breaks the signature of the bundle about to be installed. Staged on the
+    /// same volume, the final swap is two true renames.
+    static func stage(_ release: Release, beside installed: URL,
                       progress: @escaping @Sendable (Double) -> Void)
         -> Task<URL, Error> {
         Task.detached {
@@ -152,7 +159,25 @@ enum Updater {
                 throw Failure.notOurs
             }
 
-            return app
+            // Onto the installed app's own volume, with ditto, which keeps
+            // everything a signature depends on.
+            let staged = installed.deletingLastPathComponent()
+                .appendingPathComponent(installed.lastPathComponent + ".new")
+            try? FileManager.default.removeItem(at: staged)
+            try run("/usr/bin/ditto", [app.path, staged.path])
+            try? FileManager.default.removeItem(at: scratch)
+
+            // Checked again, on the copy: these are the bytes that will be
+            // installed, and the first check was on bytes that no longer are.
+            do {
+                try run("/usr/bin/codesign", ["--verify", "--deep", "--strict",
+                                              "-R=\(requirement)", staged.path])
+            } catch {
+                try? FileManager.default.removeItem(at: staged)
+                throw Failure.notOurs
+            }
+
+            return staged
         }
     }
 

@@ -102,7 +102,7 @@ final class UpdateController {
         showPanel(version: release.version)
         let installed = Bundle.main.bundleURL
 
-        let task = Updater.stage(release) { [weak self] fraction in
+        let task = Updater.stage(release, beside: installed) { [weak self] fraction in
             Task { @MainActor in self?.setProgress(fraction) }
         }
 

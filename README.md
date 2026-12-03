@@ -4,7 +4,7 @@ Port macOS de [ROSACE](https://artefactlab.studio/fr/rosace/) (ARTEFACT LAB) : u
 convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu tiens
 une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.11.0** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.11.1** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
