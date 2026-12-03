@@ -9,6 +9,7 @@ enum ShelfStore {
 
     private static let key = "shelf"
     private static let autoOpenKey = "shelfAutoOpen"
+    private static let dragMovesKey = "shelfDragMoves"
 
     /// Whether the panel shows itself when the « Shelf » petal parks a file.
     /// Off by default: the menu entry already carries the count, which is
@@ -18,6 +19,28 @@ enum ShelfStore {
         get { UserDefaults.standard.bool(forKey: autoOpenKey) }
         set { UserDefaults.standard.set(newValue, forKey: autoOpenKey) }
     }
+
+    /// What happens to a file pulled out of the shelf: it moves, or it is
+    /// copied and the shelf keeps its own.
+    ///
+    /// Before this setting the mask was `[.copy, .move, .generic]`, which let
+    /// the *receiver* decide: dropping into a folder on the same disk moved
+    /// the file, dropping across disks copied it. Same gesture, two outcomes,
+    /// and no way to tell which you were going to get. One operation in the
+    /// mask is the whole point.
+    ///
+    /// Moving is the default: the shelf is a step on the way somewhere, not a
+    /// second home. Whichever way it is set, the row goes when the file goes.
+    static var dragMoves: Bool {
+        get {
+            UserDefaults.standard.object(forKey: dragMovesKey) as? Bool ?? true
+        }
+        set { UserDefaults.standard.set(newValue, forKey: dragMovesKey) }
+    }
+
+    /// The single operation offered to whoever receives the drag. Kept here
+    /// rather than in the view so the self-test can read it.
+    static var dragOperation: NSDragOperation { dragMoves ? .move : .copy }
 
     /// Paths, not bookmarks: if a file is moved or deleted behind our back we
     /// want the entry to disappear, not to follow it somewhere unexpected.
@@ -261,9 +284,7 @@ private final class ShelfItemView: NSView, NSDraggingSource {
 
     @objc private func removeSelf() { onRemove() }
 
-    /// Dragging out hands over the file URL and nothing else: whether the
-    /// receiver copies, moves or opens it is the receiver's business, exactly
-    /// as if the file had been dragged from the Finder.
+    /// Dragging out hands over the file URL and nothing else.
     override func mouseDown(with event: NSEvent) {
         let item = NSDraggingItem(pasteboardWriter: url as NSURL)
         let icon = NSWorkspace.shared.icon(forFile: url.path)
@@ -271,9 +292,22 @@ private final class ShelfItemView: NSView, NSDraggingSource {
         beginDraggingSession(with: [item], event: event, source: self)
     }
 
+    /// One operation, never a menu of them. With `[.copy, .move, .generic]`
+    /// the receiver picked, so the same gesture moved the file inside one disk
+    /// and copied it across two -- and the setting below would have meant
+    /// nothing.
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext)
         -> NSDragOperation {
-        [.copy, .move, .generic]
+        ShelfStore.dragOperation
+    }
+
+    /// The file left: the row has to leave with it. Without this the shelf
+    /// kept a line pointing at a path that no longer holds anything.
+    func draggingSession(_ session: NSDraggingSession,
+                         endedAt screenPoint: NSPoint,
+                         operation: NSDragOperation) {
+        guard operation.contains(.move) else { return }
+        onRemove()
     }
 }

@@ -1,0 +1,155 @@
+import AppKit
+
+/// The one window that explains the app.
+///
+/// Myosotis has no dock icon and no main window: everything it does starts
+/// with a gesture nobody can guess -- drag a file, hold a modifier. The two
+/// hint lines at the top of the menu are a reminder for someone who already
+/// knows. This is for someone who does not.
+///
+/// Shown once, by itself, the first time the app runs, and reachable from the
+/// menu for ever after.
+@MainActor
+final class HelpWindow {
+
+    private static let seenKey = "seenIntro"
+
+    /// `--selftest` runs without a bundle and must never open a window, so it
+    /// is told the intro has already been seen -- the same trick
+    /// `Settings.originals` uses to keep the user's own choices out of the
+    /// fixtures.
+    static var hasBeenSeen: Bool {
+        get {
+            guard !Settings.isSelfTest else { return true }
+            return UserDefaults.standard.bool(forKey: seenKey)
+        }
+        set {
+            guard !Settings.isSelfTest else { return }
+            UserDefaults.standard.set(newValue, forKey: seenKey)
+        }
+    }
+
+    private var window: NSWindow?
+
+    /// First run only. Marks it seen before showing, so a crash while the
+    /// window is up does not make it come back for ever.
+    func showIfFirstRun() {
+        guard !Self.hasBeenSeen else { return }
+        Self.hasBeenSeen = true
+        show()
+    }
+
+    func show() {
+        let window = ensureWindow()
+        window.center()
+        // No dock icon means no automatic activation: without this the window
+        // opens behind whatever the user was looking at.
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Rebuilt from scratch, because the language can change under it and the
+    /// whole content is text.
+    func relabel() {
+        guard let window else { return }
+        let wasVisible = window.isVisible
+        window.close()
+        self.window = nil
+        if wasVisible { show() }
+    }
+
+    private func ensureWindow() -> NSWindow {
+        if let window { return window }
+        let created = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 560),
+                               styleMask: [.titled, .closable, .resizable],
+                               backing: .buffered, defer: false)
+        created.title = L("How Myosotis works")
+        created.isReleasedWhenClosed = false
+        created.minSize = NSSize(width: 380, height: 320)
+
+        let text = NSTextView()
+        text.isEditable = false
+        text.isSelectable = true
+        text.drawsBackground = false
+        text.textContainerInset = NSSize(width: 18, height: 16)
+        text.textStorage?.setAttributedString(Self.body())
+
+        let scroll = NSScrollView()
+        scroll.documentView = text
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        created.contentView = scroll
+
+        window = created
+        return created
+    }
+
+    // MARK: - The text
+
+    private static func heading(_ s: String) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.paragraphSpacingBefore = 16
+        style.paragraphSpacing = 4
+        return NSAttributedString(string: s + "\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: style
+        ])
+    }
+
+    private static func line(_ s: String) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 2
+        style.paragraphSpacing = 4
+        return NSAttributedString(string: s + "\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 12),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: style
+        ])
+    }
+
+    private static func body() -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        func h(_ s: String) { out.append(heading(s)) }
+        func l(_ s: String) { out.append(line(s)) }
+
+        l(L("Myosotis converts a file where it already is. You never open it: you drag a file, hold a key, and a wheel opens under the mouse."))
+
+        h(L("The gesture"))
+        l(L("1. Start dragging a file, from the Finder or from anywhere else."))
+        l(L("2. While still dragging, hold a key. The wheel opens."))
+        l(L("3. Let go over a petal. That is the conversion."))
+        l(L("Let go of the key instead and the wheel closes, handing the drag back to the Finder."))
+
+        h(L("Three keys, three wheels"))
+        l(L("⇧ Shift — convert: the formats this kind of file can become."))
+        l(L("⌃ Control — tools: compress, resize, extract, transcribe."))
+        l(L("⇧⌃ — actions: copy, move, reveal, park on the shelf."))
+        l(L("⌘ and ⌥ are left alone, because the Finder already uses them during a drag."))
+
+        h(L("Without the mouse"))
+        l(L("Arrows move through the wheel as if it were a map — the petal you reach is the one in that direction, not the next one in a list."))
+        l(L("Space opens a petal's settings · ⏎ runs · ⎋ cancels."))
+
+        h(L("What happens to your file"))
+        l(L("The converted file is written next to the original, which is left alone."))
+        l(L("The menu can change that: the original can go to the Trash instead, or be asked about each time. It is never deleted outright."))
+        l(L("The size of the result is shown on each petal before you let go."))
+
+        h(L("The shelf"))
+        l(L("A place to put files down mid-drag, to pick them all up later. Drop them on the Shelf petal, then drag them out together."))
+        l(L("Dragging out of the shelf moves the file by default. The menu can make it copy instead."))
+
+        h(L("Watched folders"))
+        l(L("A folder can be given a recipe. Anything dropped in it is converted on its own, into a « Converted » subfolder."))
+
+        h("ffmpeg")   // nom propre : rien à traduire
+        l(L("Video, audio and WEBP need ffmpeg, which is not bundled. The menu line says whether it is there, and offers the one command that installs it."))
+
+        h(L("Why it asks for Accessibility"))
+        l(L("macOS gives an app no way to know that a drag is happening. Myosotis listens for the mouse and the modifier keys, and that listening is what needs the permission. It never types for you and never reads what you type."))
+
+        return out
+    }
+}

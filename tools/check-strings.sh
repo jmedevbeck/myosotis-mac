@@ -11,6 +11,16 @@ for f in glob.glob('Sources/Myosotis/*.swift'):
     for m in re.finditer(r'\bL\(\s*"((?:[^"\\]|\\.)*)"', open(f, encoding='utf-8').read()):
         used.add(m.group(1))
 src = open('Sources/Myosotis/Strings.swift', encoding='utf-8').read()
+
+# Une cle repetee fait planter l'app au demarrage : un litteral de dictionnaire
+# Swift avec deux fois la meme cle est une erreur a l'execution, pas a la
+# compilation. Le verificateur de cles ne le voyait pas, le crash si.
+import collections
+_body = src[src.index('static let french'):]
+_keys = re.findall(r'^\s{8}"((?:[^"\\]|\\.)*)"\s*:', _body, re.M)
+_dupes = [k for k, n in collections.Counter(_keys).items() if n > 1]
+for k in _dupes:
+    print('CLE EN DOUBLE (plante au demarrage) :', k)
 indirect = set(re.findall(r'"([^"]+)"', src.split('indirectKeys = [',1)[1].split(']',1)[0]))
 body = src.split('static let french: [String: String] = [',1)[1]
 keys = set(m.group(1) for m in re.finditer(r'^\s*"((?:[^"\\]|\\.)*)":', body, re.M))

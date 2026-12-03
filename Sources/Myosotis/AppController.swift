@@ -10,6 +10,7 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private var autoOpenItem: NSMenuItem?
+    private var dragMovesItem: NSMenuItem?
     private var updateItem: NSMenuItem?
     private let updates = UpdateController()
     private var stateItem: NSMenuItem!
@@ -23,6 +24,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var recipesItem: NSMenuItem?
     private var watchItem: NSMenuItem?
     private let shelf = ShelfController()
+    private let help = HelpWindow()
     private let folders = FolderService()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -33,6 +35,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         folders.reload()
         startOrAskForPermission()
         updates.checkOnLaunch()
+        // Last, and only the first time: nothing about this app is guessable,
+        // and the permission dialog has had its turn by now.
+        help.showIfFirstRun()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -98,6 +103,14 @@ final class AppController: NSObject, NSApplicationDelegate {
         autoOpenItem = autoOpen
         menu.addItem(autoOpen)
 
+        let dragMoves = NSMenuItem(title: L("Dragging out moves the file"),
+                                   action: #selector(toggleShelfDragMoves),
+                                   keyEquivalent: "")
+        dragMoves.target = self
+        dragMoves.state = ShelfStore.dragMoves ? .on : .off
+        dragMovesItem = dragMoves
+        menu.addItem(dragMoves)
+
         menu.addItem(buildRecipesItem())
         menu.addItem(buildWatchItem())
         menu.addItem(.separator())
@@ -109,6 +122,11 @@ final class AppController: NSObject, NSApplicationDelegate {
             updateItem = update
             menu.addItem(update)
         }
+
+        let howTo = NSMenuItem(title: L("How it works…"),
+                               action: #selector(showHelp), keyEquivalent: "")
+        howTo.target = self
+        menu.addItem(howTo)
 
         let accessibility = NSMenuItem(title: L("Accessibility settings…"),
                                        action: #selector(openAccessibilitySettings),
@@ -205,6 +223,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         // The new menu's state line still reads "…" until something fills it.
         refreshState()
         shelf.relabel()
+        help.relabel()
         toast.show(Loc.resolved == .fr ? "Français" : "English")
     }
 
@@ -301,13 +320,20 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     @objc private func clickUpdate() { updates.clicked() }
 
+    @objc private func showHelp() { help.show() }
+
     @objc private func toggleShelf() { shelf.toggle() }
 
     @objc private func toggleShelfAutoOpen() {
         ShelfStore.autoOpen.toggle()
         autoOpenItem?.state = ShelfStore.autoOpen ? .on : .off
-        updates.checkIfStale()
-        updateItem?.title = updates.menuTitle
+    }
+
+    /// The shelf hands the file over, or hands a copy over. Said out loud in
+    /// the menu because the two look identical until the original is gone.
+    @objc private func toggleShelfDragMoves() {
+        ShelfStore.dragMoves.toggle()
+        dragMovesItem?.state = ShelfStore.dragMoves ? .on : .off
     }
 
     // MARK: - Recipes
@@ -581,5 +607,10 @@ extension AppController: NSMenuDelegate {
             : L("Shelf — %d file(s)", count)
         recipesItem?.submenu = buildRecipesMenu()
         watchItem?.submenu = buildWatchMenu()
+        // These two lived in toggleShelfAutoOpen, where they ran only if the
+        // user happened to flip that setting -- so the line kept saying
+        // « Check for updates… » however long a release had been waiting.
+        updates.checkIfStale()
+        updateItem?.title = updates.menuTitle
     }
 }

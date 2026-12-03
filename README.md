@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.12.0** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.13.0** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -12,6 +12,51 @@ dossiers surveillés qui convertissent tout seuls, toute l'interface en
 GitHub.
 
 Dépôt : <https://github.com/jmedevbeck/myosotis-mac>
+
+## Installer
+
+Myosotis est signée avec un certificat **local**, pas notarisée par Apple. Il
+n'y a pas de compte Apple Developer derrière ce projet. Conséquence : au premier
+lancement, macOS la bloque et dit qu'elle « ne peut pas être ouverte ». Ce n'est
+pas un bug et ce n'est pas un avertissement à prendre à la légère non plus —
+c'est Gatekeeper qui fait son travail sur un logiciel qu'Apple n'a pas vérifié.
+
+Pour l'ouvrir quand même, une fois :
+
+1. Mettre `Myosotis.app` dans `/Applications`.
+2. **Clic droit** sur l'app → **Ouvrir**, puis **Ouvrir** dans la boîte.
+
+Si le bouton n'apparaît pas : Réglages Système → Confidentialité et sécurité →
+descendre jusqu'au message sur Myosotis → **Ouvrir quand même**.
+
+Quand le zip vient d'un navigateur, macOS y pose un attribut de quarantaine.
+Pour l'enlever :
+
+```bash
+xattr -d com.apple.quarantine /Applications/Myosotis.app
+```
+
+Les mises à jour faites depuis l'app ne posent pas cette quarantaine : c'est le
+navigateur qui la met, pas `URLSession`. Vérifié en 0.11.
+
+Ensuite il faut **cocher Myosotis** dans Réglages Système → Confidentialité et
+sécurité → Contrôle de l'appareil et accès aux données. Sans ça, l'app ne peut
+pas voir le glisser, et c'est tout ce qu'elle sait faire.
+
+### Pour notariser plus tard
+
+Avec un compte Apple Developer, trois commandes remplacent toute cette page :
+
+```bash
+codesign --force --options runtime --timestamp \
+  --sign "Developer ID Application: …" dist/Myosotis.app
+xcrun notarytool submit dist/Myosotis-x.y.z.zip \
+  --apple-id … --team-id … --password … --wait
+xcrun stapler staple dist/Myosotis.app
+```
+
+Rien n'est scripté ici tant que le compte n'existe pas : un script qu'on ne
+peut pas lancer n'est pas testé, et un script non testé ment.
 
 ## Lancer
 
@@ -382,6 +427,24 @@ L'icône de la barre des menus reste le symbole système `circle.hexagongrid`, p
 ce dessin : à 18 px le trait fin devient la même bouillie qu'à 16 px, alors que le
 symbole est fait pour cette taille.
 
+## La fenêtre « Comment ça marche »
+
+Rien dans cette app n'est devinable : pas d'icône dans le Dock, pas de fenêtre
+principale, et un geste — glisser puis tenir une touche — que personne ne
+trouve tout seul.
+
+Elle s'ouvre donc **une fois**, au tout premier lancement, après la demande
+d'autorisation. Clé `seenIntro`, posée *avant* l'affichage : un plantage
+pendant qu'elle est ouverte ne doit pas la faire revenir à chaque fois. Elle
+reste accessible par le menu → *Comment ça marche…*.
+
+`Settings.isSelfTest` la court-circuite, comme pour la politique des
+originaux : `--selftest` ne doit jamais ouvrir de fenêtre. Un autotest le
+vérifie.
+
+Les deux lignes d'aide en haut du menu restent : elles rappellent, la fenêtre
+explique.
+
 ## PDF
 
 Tout en natif : CoreGraphics écrit les pages, PDFKit les relit, et le système de texte
@@ -418,10 +481,12 @@ tranquillement, tu reprends.
 | | |
 |---|---|
 | **Déposer** | la pétale « Étagère » (⇧⌃), ou glisser directement dans le panneau. |
-| **Reprendre** | glisser une ligne hors du panneau. Elle ne fournit que l'URL du fichier : copier, déplacer ou ouvrir reste la décision de celui qui reçoit, exactement comme un glisser depuis le Finder. |
+| **Reprendre** | glisser une ligne hors du panneau. Le fichier **part** : la ligne disparaît avec lui. |
 | **Persistance** | des chemins, pas des bookmarks. Un fichier déplacé derrière notre dos doit disparaître de l'étagère, pas être suivi ailleurs. Une ligne dont le fichier n'existe plus n'est pas affichée. |
 | **Le panneau** | flottant, non activant, mais ordinaire : il doit accepter les clics, démarrer ses propres glissers et recevoir des dépôts — contrairement à la roue, qui ignore la souris exprès. |
 | **L'ouvrir** | menu de la barre → *Étagère*. L'entrée porte le compte (« Étagère — 2 fichier(s) »), ce qui suffit à savoir que la pétale a marché. |
+| **Sortir déplace** | réglage, **allumé par défaut**. Avant, le masque de glisser était `[.copy, .move, .generic]`, donc c'était le dossier d'arrivée qui décidait : déposer sur le même disque déplaçait, déposer sur un autre copiait. Même geste, deux résultats, et aucun moyen de savoir lequel. Le masque ne contient plus qu'une opération, celle du réglage. |
+| **La ligne morte** | quand un fichier était déplacé, la ligne restait et pointait vers un chemin vide. `draggingSession(_:endedAt:operation:)` la retire maintenant si l'opération s'est faite en `.move`. |
 | **L'ouvrir au dépôt** | réglage, **éteint par défaut** : une fenêtre qui apparaît toute seule à la fin d'un geste gêne plus souvent qu'elle n'aide. Allumé, le panneau se montre dès que la pétale « Étagère » gare un fichier. |
 
 ## Recettes et dossiers surveillés
@@ -699,6 +764,7 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `Sources/Myosotis/WheelController.swift` | le `NSPanel` flottant, coordonnées, temporisation du survol |
 | `Sources/Myosotis/WheelView.swift` | dessin de la roue, découpage des quartiers, éclosion, hit test |
 | `Sources/Myosotis/Strings.swift` | la table de traduction et `L("…")` |
+| `Sources/Myosotis/HelpWindow.swift` | la fenêtre « Comment ça marche », premier lancement et menu |
 | `Sources/Myosotis/Theme.swift` | Nuit / Vitrail / Spectre, angles droits ou arrondis, persistance |
 | `Sources/Myosotis/ThemeSwatch.swift` | les vignettes d'aperçu du menu Apparence |
 | `tools/make-icon.swift` | fabrique `AppIcon.icns` à partir de `Resources/mark.png` |
@@ -746,8 +812,11 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 
 ## Licence
 
-Code : à définir. Le dépôt est public depuis le 3 décembre 2026 sans licence
-écrite, ce qui veut dire « tous droits réservés » par défaut. À régler.
+**MIT** — voir [LICENSE](LICENSE). © 2026 Jules Becker — Human Love Digital.
+
+N'importe qui peut s'en servir, le modifier, le redistribuer, y compris
+commercialement, à condition de garder la mention de copyright. Le logiciel est
+fourni sans garantie.
 
 ffmpeg n'est pas embarqué : il s'installe par Homebrew, chez l'utilisateur. Sa
 licence ne porte donc pas sur ce qui est distribué ici. Si un binaire finissait

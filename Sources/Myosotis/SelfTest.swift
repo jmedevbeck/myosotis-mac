@@ -890,6 +890,7 @@ enum SelfTest {
         let savedHandled = WatchedFolders.handled
         let savedLast = LastActions.stored
         let savedAutoOpen = ShelfStore.autoOpen
+        let savedDragMoves = ShelfStore.dragMoves
         defer {
             ShelfStore.paths = savedShelf
             Recipes.all = savedRecipes
@@ -897,6 +898,7 @@ enum SelfTest {
             WatchedFolders.handled = savedHandled
             LastActions.stored = savedLast
             ShelfStore.autoOpen = savedAutoOpen
+            ShelfStore.dragMoves = savedDragMoves
         }
 
         // --- Shelf --------------------------------------------------------
@@ -913,6 +915,20 @@ enum SelfTest {
         check("« l'ouvrir au dépôt » est éteint par défaut", ShelfStore.autoOpen == false)
         ShelfStore.autoOpen = true
         check("le réglage se retient", ShelfStore.autoOpen == true)
+
+        // Sortir un fichier : une seule opération dans le masque, sinon c'est
+        // le dossier d'arrivée qui décide, et le réglage ne veut plus rien dire.
+        check("sortir un fichier le déplace, par défaut", ShelfStore.dragMoves == true)
+        check("et le masque ne propose que ça", ShelfStore.dragOperation == .move)
+        ShelfStore.dragMoves = false
+        check("réglé sur copier, le masque suit", ShelfStore.dragOperation == .copy)
+        check("et il ne propose pas aussi le déplacement",
+              !ShelfStore.dragOperation.contains(.move))
+        ShelfStore.dragMoves = true
+
+        // La fenêtre d'aide ne doit jamais s'ouvrir pendant un autotest.
+        let introSuppressed = await MainActor.run { HelpWindow.hasBeenSeen }
+        check("l'autotest n'ouvre pas la fenêtre d'aide", introSuppressed)
         ShelfStore.autoOpen = false
 
         let ghost = root.appendingPathComponent("jamais-existé.png")

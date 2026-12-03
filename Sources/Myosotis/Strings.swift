@@ -184,6 +184,55 @@ enum Loc {
         "Accessibility settings…": "Réglages d'accessibilité…",
         "Quit Myosotis": "Quitter Myosotis",
 
+        // La fenêtre « Comment ça marche »
+        "How it works…": "Comment ça marche…",
+        "Dragging out moves the file": "Sortir un fichier le déplace",
+        "How Myosotis works": "Comment marche Myosotis",
+        "Myosotis converts a file where it already is. You never open it: you drag a file, hold a key, and a wheel opens under the mouse.":
+            "Myosotis convertit un fichier là où il est déjà. On ne l'ouvre jamais : on glisse un fichier, on tient une touche, et une roue s'ouvre sous la souris.",
+        "The gesture": "Le geste",
+        "1. Start dragging a file, from the Finder or from anywhere else.":
+            "1. Commence à glisser un fichier, depuis le Finder ou d'ailleurs.",
+        "2. While still dragging, hold a key. The wheel opens.":
+            "2. Sans lâcher, tiens une touche. La roue s'ouvre.",
+        "3. Let go over a petal. That is the conversion.":
+            "3. Relâche sur un pétale. C'est la conversion.",
+        "Let go of the key instead and the wheel closes, handing the drag back to the Finder.":
+            "Si tu lâches la touche à la place, la roue se ferme et rend le glisser au Finder.",
+        "Three keys, three wheels": "Trois touches, trois roues",
+        "⇧ Shift — convert: the formats this kind of file can become.":
+            "⇧ Majuscule — convertir : les formats que ce type de fichier peut devenir.",
+        "⌃ Control — tools: compress, resize, extract, transcribe.":
+            "⌃ Contrôle — outils : compresser, redimensionner, extraire, transcrire.",
+        "⇧⌃ — actions: copy, move, reveal, park on the shelf.":
+            "⇧⌃ — actions : copier, déplacer, révéler, poser sur l'étagère.",
+        "⌘ and ⌥ are left alone, because the Finder already uses them during a drag.":
+            "⌘ et ⌥ sont laissées tranquilles : le Finder s'en sert déjà pendant un glisser.",
+        "Without the mouse": "Sans la souris",
+        "Arrows move through the wheel as if it were a map — the petal you reach is the one in that direction, not the next one in a list.":
+            "Les flèches parcourent la roue comme une carte — le pétale atteint est celui qui se trouve dans cette direction, pas le suivant dans une liste.",
+        "Space opens a petal's settings · ⏎ runs · ⎋ cancels.":
+            "Espace ouvre les réglages d'un pétale · ⏎ lance · ⎋ annule.",
+        "What happens to your file": "Ce qui arrive à ton fichier",
+        "The converted file is written next to the original, which is left alone.":
+            "Le fichier converti est écrit à côté de l'original, qui n'est pas touché.",
+        "The menu can change that: the original can go to the Trash instead, or be asked about each time. It is never deleted outright.":
+            "Le menu peut changer ça : l'original peut aller à la corbeille, ou être demandé à chaque fois. Il n'est jamais supprimé sec.",
+        "The size of the result is shown on each petal before you let go.":
+            "La taille du résultat est annoncée sur chaque pétale avant que tu relâches.",
+        "The shelf": "L'étagère",
+        "A place to put files down mid-drag, to pick them all up later. Drop them on the Shelf petal, then drag them out together.":
+            "Un endroit où poser des fichiers en cours de route, pour les reprendre ensemble plus tard. Relâche-les sur le pétale Étagère, puis sors-les d'un bloc.",
+        "Dragging out of the shelf moves the file by default. The menu can make it copy instead.":
+            "Sortir un fichier de l'étagère le déplace, par défaut. Le menu peut le faire copier à la place.",
+        "A folder can be given a recipe. Anything dropped in it is converted on its own, into a « Converted » subfolder.":
+            "On peut donner une recette à un dossier. Tout ce qu'on y dépose est converti tout seul, dans un sous-dossier « Converti ».",
+        "Video, audio and WEBP need ffmpeg, which is not bundled. The menu line says whether it is there, and offers the one command that installs it.":
+            "La vidéo, l'audio et le WEBP demandent ffmpeg, qui n'est pas embarqué. La ligne du menu dit s'il est là, et propose la commande qui l'installe.",
+        "Why it asks for Accessibility": "Pourquoi elle demande l'Accessibilité",
+        "macOS gives an app no way to know that a drag is happening. Myosotis listens for the mouse and the modifier keys, and that listening is what needs the permission. It never types for you and never reads what you type.":
+            "macOS ne donne à une app aucun moyen de savoir qu'un glisser est en cours. Myosotis écoute la souris et les touches de modification, et c'est cette écoute qui demande l'autorisation. Elle ne tape jamais à ta place et ne lit jamais ce que tu tapes.",
+
         // MARK: Updates
         "Check for updates…": "Chercher une mise à jour…",
         "Update available — %@": "Mise à jour disponible — %@",
