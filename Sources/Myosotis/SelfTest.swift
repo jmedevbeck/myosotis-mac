@@ -1643,15 +1643,34 @@ enum SelfTest {
             await compare("HEIC 17,7 Mpx",
                           .image(type: .heic, quality: 0.85, maxWidth: nil, stripMetadata: false),
                           on: large, in: root, ext: "heic")
-            let avif = await SizeEstimator.estimate(
-                .image(type: .avif, quality: 0.80, maxWidth: nil, stripMetadata: false),
+            // AVIF only. The estimator returns nil both when a format cannot be
+            // written at all and when the image blows the time budget, so on a
+            // machine without an AVIF encoder the first of these two checks
+            // would pass for the wrong reason and the second would fail. Which
+            // is exactly what the first public CI run showed: the runner has no
+            // AVIF encoder, and the pair said "hors budget" about a format it
+            // simply does not have.
+            if Converter.canWrite(.avif) {
+                let avif = await SizeEstimator.estimate(
+                    .image(type: .avif, quality: 0.80, maxWidth: nil, stripMetadata: false),
+                    urls: [large])
+                check("AVIF 17,7 Mpx : hors budget, aucun chiffre annoncé", avif == nil)
+                // But a width option brings it back inside the budget.
+                let small = await SizeEstimator.estimate(
+                    .image(type: .avif, quality: 0.80, maxWidth: 1080, stripMetadata: false),
+                    urls: [large])
+                check("AVIF réduit à 1080 px : chiffre annoncé", small != nil)
+            } else {
+                skips += 2
+                say("  — budget AVIF : ignoré (cette machine n'écrit pas l'AVIF)")
+            }
+            // Le même couple, sur un format que toute machine sait écrire :
+            // ce qui est mesuré ici c'est le budget, et il doit être mesuré
+            // partout, pas seulement là où l'AVIF existe.
+            let heavy = await SizeEstimator.estimate(
+                .image(type: .png, quality: 1, maxWidth: nil, stripMetadata: false),
                 urls: [large])
-            check("AVIF 17,7 Mpx : hors budget, aucun chiffre annoncé", avif == nil)
-            // But a width option brings it back inside the budget.
-            let small = await SizeEstimator.estimate(
-                .image(type: .avif, quality: 0.80, maxWidth: 1080, stripMetadata: false),
-                urls: [large])
-            check("AVIF réduit à 1080 px : chiffre annoncé", small != nil)
+            check("PNG 17,7 Mpx : dans le budget, chiffre annoncé", heavy != nil)
         } else {
             check("fixture large : fabriquée", false)
         }
