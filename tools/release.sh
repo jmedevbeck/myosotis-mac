@@ -14,6 +14,14 @@ TAG="v$VERSION"
 APP="dist/Myosotis.app"
 ZIP="dist/Myosotis-$VERSION.zip"
 
+NOTES="docs/release-$VERSION.md"
+
+if [ ! -f "$NOTES" ]; then
+  echo "!! $NOTES manque." >&2
+  echo "   Les notes sont le corps de la release : c'est ce que lit quelqu'un" >&2
+  echo "   qui vient de télécharger le zip et ne connaît pas le projet." >&2
+  exit 1
+fi
 if gh release view "$TAG" >/dev/null 2>&1; then
   echo "!! $TAG existe déjà. Monte la version dans $PLIST d'abord." >&2
   exit 1
@@ -43,8 +51,11 @@ ditto -c -k --keepParent "$APP" "$ZIP"
 echo "==> release $TAG"
 git tag -a "$TAG" -m "Myosotis $VERSION"
 git push origin "$TAG"
+# Le corps vient du fichier, pas d'une ligne écrite ici : les notes se relisent
+# et se commitent comme le reste, au lieu d'être tapées une fois dans un
+# formulaire.
 gh release create "$TAG" "$ZIP" \
   --title "Myosotis $VERSION" \
-  --notes "Téléchargement direct, ou depuis Myosotis : menu → « Mise à jour disponible »."
+  --notes-file "$NOTES"
 
 echo "==> fait : $(gh release view "$TAG" --json url -q .url)"
