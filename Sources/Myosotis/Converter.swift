@@ -76,7 +76,7 @@ enum Converter {
     /// concat list can name an http:// target and turn a local conversion into
     /// a fetch. The files here always come off the disk, so the list of
     /// protocols it may use is cut down to match.
-    static let safeProtocols = ["-protocol_whitelist", "file,crypto,data"]
+    static let safeProtocols: [String] = ["-protocol_whitelist", "file,crypto,data"]
 
     // MARK: - Entry point
 
@@ -518,11 +518,18 @@ enum Converter {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ffmpeg)
-        process.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error"]
-            + safeProtocols
-            + ["-framerate", String(fps),
-               "-start_number", String(sequence.firstFrame),
-               "-i", input] + args + [output.path]
+        // Monté ligne par ligne, pas en une concaténation : le vérificateur de
+        // types de Swift rend les armes sur une expression de cette taille --
+        // pas chez moi, mais sur la version du compilateur qui tourne en
+        // intégration continue, ce qui revient au même.
+        var arguments: [String] = ["-hide_banner", "-nostdin", "-loglevel", "error"]
+        arguments += safeProtocols
+        arguments += ["-framerate", String(fps)]
+        arguments += ["-start_number", String(sequence.firstFrame)]
+        arguments += ["-i", input]
+        arguments += args
+        arguments.append(output.path)
+        process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do {
@@ -558,9 +565,12 @@ enum Converter {
             let output = self.output(for: url, ext: ext)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: ffmpeg)
-            process.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error"]
-                + safeProtocols
-                + ["-i", url.path] + args + [output.path]
+            var arguments: [String] = ["-hide_banner", "-nostdin", "-loglevel", "error"]
+            arguments += safeProtocols
+            arguments += ["-i", url.path]
+            arguments += args
+            arguments.append(output.path)
+            process.arguments = arguments
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
             do {
