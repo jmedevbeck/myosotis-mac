@@ -34,7 +34,24 @@ mark.lockFocus()
 full.draw(in: NSRect(x: 0, y: 0, width: span, height: span),
           from: crop, operation: .copy, fraction: 1)
 mark.unlockFocus()
+let inkMark = tinted(mark, NSColor(calibratedRed: 0.08, green: 0.10, blue: 0.16, alpha: 1))
 print("encre : \(Int(ink.width))x\(Int(ink.height)) dans \(source.pixelsWide)")
+
+/// Le dessin repeint en encre sombre. Il faut le faire dans son propre calque
+/// transparent : `.sourceAtop` appliqué sur l'icône entière peindrait aussi le
+/// fond, qui est déjà opaque à ce moment-là.
+func tinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
+    let out = NSImage(size: image.size)
+    out.lockFocus()
+    NSGraphicsContext.current!.cgContext.clear(
+        CGRect(origin: .zero, size: image.size))
+    let whole = NSRect(origin: .zero, size: image.size)
+    image.draw(in: whole, from: .zero, operation: .sourceOver, fraction: 1)
+    colour.setFill()
+    whole.fill(using: .sourceAtop)
+    out.unlockFocus()
+    return out
+}
 
 func hex(_ s: String) -> NSColor {
     var v: UInt64 = 0
@@ -46,7 +63,7 @@ func hex(_ s: String) -> NSColor {
 
 /// Un carré arrondi aux proportions macOS : contenu de 824 dans une toile de
 /// 1024, rayon de 185. Tout est mis à l'échelle pour les autres tailles.
-func icon(side: CGFloat, bare: Bool) -> NSBitmapImageRep {
+func icon(side: CGFloat, bare: Bool, ink: Bool = false) -> NSBitmapImageRep {
     let scale = side / 1024
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil,
                                pixelsWide: Int(side), pixelsHigh: Int(side),
@@ -63,14 +80,17 @@ func icon(side: CGFloat, bare: Bool) -> NSBitmapImageRep {
         let shape = NSBezierPath(roundedRect: box,
                                  xRadius: 185 * scale, yRadius: 185 * scale)
         shape.addClip()
-        NSGradient(colors: [hex("#1A2234"), hex("#070A11")])!
-            .draw(in: box, angle: -90)
+        if ink {
+            NSGradient(colors: [hex("#FFFFFF"), hex("#E4E8F0")])!.draw(in: box, angle: -90)
+        } else {
+            NSGradient(colors: [hex("#1A2234"), hex("#070A11")])!.draw(in: box, angle: -90)
+        }
     }
 
     let markSide = box.width * 0.76
     let rect = NSRect(x: box.midX - markSide/2, y: box.midY - markSide/2,
                       width: markSide, height: markSide)
-    mark.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+    (ink ? inkMark : mark).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
     NSGraphicsContext.restoreGraphicsState()
     return rep
 }
@@ -82,13 +102,15 @@ func write(_ rep: NSBitmapImageRep, _ url: URL) {
 let set = outDir.appendingPathComponent("AppIcon.iconset")
 try? FileManager.default.removeItem(at: set)
 try! FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
+let wantInk = CommandLine.arguments.count > 3 && CommandLine.arguments[3] == "ink"
 for (pt, name) in [(16, "16x16"), (32, "16x16@2x"), (32, "32x32"), (64, "32x32@2x"),
                    (128, "128x128"), (256, "128x128@2x"), (256, "256x256"),
                    (512, "256x256@2x"), (512, "512x512"), (1024, "512x512@2x")] {
-    write(icon(side: CGFloat(pt), bare: false),
+    write(icon(side: CGFloat(pt), bare: false, ink: wantInk),
           set.appendingPathComponent("icon_\(name).png"))
 }
-write(icon(side: 512, bare: false), outDir.appendingPathComponent("apercu.png"))
+write(icon(side: 512, bare: false, ink: false), outDir.appendingPathComponent("apercu-sombre.png"))
+write(icon(side: 512, bare: false, ink: true), outDir.appendingPathComponent("apercu-clair.png"))
 
 // Une version pour la barre des menus : le trait seul, en gabarit.
 let bar = icon(side: 72, bare: true)

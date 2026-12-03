@@ -352,10 +352,18 @@ doit continuer à tourner alors qu'une autre app possède le glisser.
 ## L'icône
 
 `Resources/mark.png` est le dessin d'origine : des traits clairs sur du
-transparent, donc fait pour un fond sombre. `tools/make-icon.sh` en fabrique
-`Resources/AppIcon.icns`. Il recadre d'abord sur l'encre — le fichier source a de
-larges marges vides, sans quoi la fleur sortirait minuscule au centre — puis pose
-le dessin sur un carré arrondi aux proportions macOS, dégradé sombre.
+transparent. `tools/make-icon.sh` en fabrique `Resources/AppIcon.icns`. Il
+recadre d'abord sur l'encre — le fichier source a de larges marges vides, sans
+quoi la fleur sortirait minuscule au centre — puis repeint le trait en encre
+sombre et le pose sur un carré arrondi presque blanc, aux proportions macOS.
+
+Le trait laissé pâle sur un fond sombre avait été essayé d'abord : le fond noir
+se voyait plus que le dessin. `./tools/make-icon.sh dark` refait cette version
+si besoin.
+
+La teinture se fait dans un calque transparent à part. `.sourceAtop` appliqué
+sur l'icône entière repeindrait aussi le fond, qui est déjà opaque à ce
+moment-là — ce qui donne un carré plein, et rien d'autre.
 
 À 16 px le trait fin devient illisible ; c'est inhérent au dessin au trait et ce
 n'est pas corrigé. À 32 px ça passe, au-delà c'est net. L'app est un item de barre
