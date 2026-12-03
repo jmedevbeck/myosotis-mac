@@ -95,22 +95,22 @@ enum VoiceJobs {
         guard let raw = await MainActor.run(body: { text(of: url) }) else {
             return .failure(.noText)
         }
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return .failure(.noText) }
+        let words = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return .failure(.noText) }
 
-        let language = localeID ?? detectLanguage(text) ?? Locale.current.identifier
-        guard let voice = voice(for: language) else {
+        let language = localeID ?? detectLanguage(words) ?? Locale.current.identifier
+        guard let chosen = voice(for: language) else {
             let name = Locale.current.localizedString(forLanguageCode: String(language.prefix(2)))
                 ?? language
             return .failure(.noVoice(name))
         }
 
-        let chunks = chunked(text)
+        let chunks = chunked(words)
         let writer = Writer(output: output)
         for (index, chunk) in chunks.enumerated() {
             report(L("Reading aloud… %d %%", index * 100 / chunks.count))
             let utterance = AVSpeechUtterance(string: chunk)
-            utterance.voice = voice
+            utterance.voice = chosen
             guard await writer.speak(utterance) else {
                 writer.close()
                 try? FileManager.default.removeItem(at: output)
@@ -121,7 +121,7 @@ enum VoiceJobs {
             try? FileManager.default.removeItem(at: output)
             return .failure(.failed)
         }
-        return .success(Spoken(url: output, voice: voice.name, basic: onlyBasicVoice(voice)))
+        return .success(Spoken(url: output, voice: chosen.name, basic: onlyBasicVoice(chosen)))
     }
 
     /// From the first few thousand characters: enough to be sure, and a long
