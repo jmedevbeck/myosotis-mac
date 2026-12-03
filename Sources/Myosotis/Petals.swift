@@ -34,6 +34,11 @@ enum PetalAction {
     case pdfFromImages(paper: Paper)
     /// A text document laid out as PDF by AppKit's text system.
     case pdfFromDocument(paper: Paper)
+    /// A web page rendered by WebKit, then written as PDF. `paper == nil` is
+    /// one tall page the shape of the content; a named paper is paginated.
+    case webPDF(paper: Paper?)
+    /// A web page rendered by WebKit at a given viewport width, captured whole.
+    case webImage(type: ImageType, width: Int)
     /// A text document rewritten as another text format.
     case documentText(format: TextOut)
     /// Pages of a PDF as stills.
@@ -78,6 +83,9 @@ extension PetalAction {
         switch self {
         case .copyPath, .copyFile, .reveal,
              .sequenceReport, .sequenceContactSheet, .sequenceFirstFrame,
+             // A capture of a page is a capture, not a replacement: you keep
+             // the page, exactly as you keep the video after a still.
+             .webImage,
              .avStillFrame, .pdfTextLayer, .listArchive, .iconSet,
              // "Move" has already dealt with the source -- that is the whole
              // action. Running the originals policy on top would be absurd.
@@ -231,6 +239,10 @@ enum Ring: Equatable {
             return Self.documentConvert
         case (.tools, .document):
             return Self.documentTools
+        case (.convert, .web):
+            return Self.webConvert
+        case (.tools, .web):
+            return Self.webTools
         case (.convert, .pdf):
             return Self.pdfConvert
         case (.tools, .pdf):
@@ -575,6 +587,49 @@ enum Ring: Equatable {
               action: .documentText(format: .html),
               enabled: PDFJobs.canWrite(.html)),
         Petal(label: "TXT", sub: L("plain text"),
+              action: .documentText(format: .txt)),
+    ]
+
+    // MARK: Web pages
+
+    /// What a page can become. The first two go through WebKit and give what a
+    /// browser shows; the last three go through AppKit's text system and give
+    /// what the page *says*. Both are wanted, for different reasons, and the
+    /// ring is the only place that says which is which.
+    private static let webConvert: [Petal] = [
+        Petal(label: "PDF", sub: "A4",
+              action: .webPDF(paper: .a4),
+              options: [PetalOption(label: "Letter", action: .webPDF(paper: .letter)),
+                        PetalOption(label: "A5", action: .webPDF(paper: .a5)),
+                        // One tall page the shape of the content: a record of
+                        // the page as it looks, not a document for paper.
+                        PetalOption(label: L("Full page"), action: .webPDF(paper: nil))]),
+        Petal(label: "PNG", sub: L("full page"),
+              action: .webImage(type: .png, width: 1_440),
+              options: [PetalOption(label: "JPG", action: .webImage(type: .jpeg, width: 1_440))]),
+        Petal(label: "TXT", sub: L("plain text"),
+              action: .documentText(format: .txt)),
+        Petal(label: "DOCX", sub: "Word",
+              action: .documentText(format: .docx),
+              enabled: PDFJobs.canWrite(.docx)),
+        Petal(label: "RTF", sub: nil,
+              action: .documentText(format: .rtf),
+              enabled: PDFJobs.canWrite(.rtf)),
+    ]
+
+    /// A page is not one picture: it is a different picture at every width.
+    /// These three are the widths a person actually checks.
+    private static let webTools: [Petal] = [
+        Petal(label: L("Desktop"), sub: "1440 px",
+              action: .webImage(type: .png, width: 1_440),
+              options: [PetalOption(label: "1920 px", action: .webImage(type: .png, width: 1_920))]),
+        Petal(label: L("Tablet"), sub: "820 px",
+              action: .webImage(type: .png, width: 820)),
+        Petal(label: L("Mobile"), sub: "390 px",
+              action: .webImage(type: .png, width: 390)),
+        Petal(label: L("Full page"), sub: "PDF",
+              action: .webPDF(paper: nil)),
+        Petal(label: L("Read the text"), sub: "TXT",
               action: .documentText(format: .txt)),
     ]
 

@@ -334,6 +334,13 @@ enum Loc {
         "GIF %d images": "GIF %d images",
         "Extracted → %@ · %d file(s)": "Extrait → %@ · %d fichier(s)",
         "Extract failed (%d/%d)": "Extraire : échec (%d/%d)",
+        "web page": "page web",
+        "Full page": "Page entière",
+        "full page": "page entière",
+        "Desktop": "Bureau",
+        "Tablet": "Tablette",
+        "Mobile": "Téléphone",
+        "Read the text": "Lire le texte",
         "Extract: this archive unpacks to far more than its own size":
             "Extraire : cette archive se déplie bien au-delà de sa propre taille",
         "%@: a sequence recipe cannot watch a folder":

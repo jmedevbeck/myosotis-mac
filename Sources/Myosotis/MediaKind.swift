@@ -9,8 +9,12 @@ enum MediaKind: String {
     case video
     case audio
     case sequence
-    /// Word, RTF, ODT, HTML or plain text: readable by AppKit's text system.
+    /// Word, RTF, ODT, Markdown or plain text: readable by AppKit's text system.
     case document
+    /// A page with a layout. Its own kind and not a document, because the two
+    /// want opposite things: a document wants its text pulled out, a page wants
+    /// to be *seen* -- and only a browser engine can show it as written.
+    case web
     case pdf
     /// A camera raw file. macOS reads 29 of them, so this is a routing job.
     case raw
@@ -24,6 +28,7 @@ enum MediaKind: String {
         case .audio:    return L("audio")
         case .sequence: return L("sequence")
         case .document: return L("document")
+        case .web:      return L("web page")
         case .pdf:      return "PDF"
         case .raw:      return "RAW"
         case .archive:  return L("archive")
@@ -42,6 +47,9 @@ enum MediaKind: String {
         }
         let ext = url.pathExtension.lowercased()
         if ext == "pdf" { return .pdf }
+        // Before the document check: HTML is in both lists, and the page is
+        // what the user means when they drag one.
+        if WebJobs.extensions.contains(ext) { return .web }
         if Archives.handles(url) { return .archive }
         if PDFJobs.documentExtensions.contains(ext) { return .document }
 

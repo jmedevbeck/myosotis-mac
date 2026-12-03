@@ -239,6 +239,24 @@ enum Converter {
                 }
             }
 
+        case let .webPDF(paper):
+            let verb = paper.map { "PDF \($0.label)" } ?? L("Full page")
+            return await each(urls, verb: verb) { url in
+                let target = output(for: url, ext: "pdf")
+                return await WebJobs.pdf(url, paper: paper, to: target)
+            }
+
+        case let .webImage(type, width):
+            // The width goes in the name. Three captures of one page at three
+            // widths are three different things, and "page (1).png,
+            // page (2).png" would say nothing about which is which.
+            return await each(urls, verb: "\(width) px") { url in
+                let base = url.deletingPathExtension().lastPathComponent
+                let target = self.output(in: destinationDirectory(for: url),
+                                         base: "\(base) \(width)", ext: type.ext)
+                return await WebJobs.image(url, type: type, width: width, to: target)
+            }
+
         case let .documentText(format):
             return await each(urls, verb: format.ext.uppercased()) { url in
                 let target = output(for: url, ext: format.ext)

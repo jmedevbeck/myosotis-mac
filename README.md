@@ -656,6 +656,53 @@ l'action. Un convertisseur qui écrit son résultat à côté de l'original le
 déclenche donc chaque fois que l'original est une capture d'écran, et jamais
 autrement.
 
+## Pages web
+
+Un `.html` n'est plus un document, c'est un genre à part. Les deux veulent des
+choses opposées : un document veut qu'on en sorte le texte, une page veut être
+**vue**.
+
+Myosotis lisait déjà l'HTML, par le système de texte d'AppKit. Ce lecteur est
+meilleur que sa réputation — mesuré : il respecte les polices, les tailles et
+les couleurs. Ce qu'il ne sait pas faire, c'est **mettre en page** : une grille
+CSS ressort cellule après cellule, le flex est aplati, et aucun script ne
+tourne. Pour une page écrite pour être regardée, le résultat c'est le texte, pas
+la page.
+
+La page passe donc par une `WKWebView` hors écran — le même procédé que
+`tools/make-film.swift`, qui filme le motion design : une fenêtre posée très
+loin de tout écran compose normalement et n'est jamais vue. Ce qui en sort est
+ce qu'un navigateur montre.
+
+| Pétale | Ce que ça donne |
+|---|---|
+| PDF A4 / Letter / A5 | paginé par la machinerie d'impression, donc `@media print` est respecté |
+| PDF page entière | une seule page, à la forme du contenu |
+| PNG / JPG | la page entière en image, capturée à 2× |
+| Bureau 1440 · Tablette 820 · Téléphone 390 | la même page aux largeurs qu'on vérifie vraiment |
+| TXT / DOCX / RTF | ce que la page *dit*, par le système de texte |
+
+### Rien n'est téléchargé
+
+Une `WKContentRuleList` bloque tous les schémas sauf `file:` et `data:`.
+Convertir une page ne peut donc pas la faire appeler dehors — ni une fonte
+distante, ni un mouchard, ni un pixel de suivi. Une page qui veut une fonte
+distante rend avec une fonte de repli : c'est le bon compromis pour un
+convertisseur qu'on utilise sur des fichiers qu'on n'a pas écrits.
+
+Vérifié à la main, une fois, avec un serveur local : sans la règle la page prend
+la feuille distante, avec la règle elle ne la prend pas. **Ce blocage n'a pas de
+test automatique** — il en faudrait un serveur dans l'autotest.
+
+### Le piège qui a coûté une heure
+
+`NSPrintOperation.run()` bloque le fil sur lequel il est appelé jusqu'à ce que
+le travail soit fini. Pour une `WKWebView`, le travail n'est pas fini tant que
+le processus web n'a pas paginé — et il répond sur le fil principal, que `run()`
+tient. Les deux s'attendent pour toujours. L'autotest a tourné dix minutes sans
+avancer d'une ligne. `runModal` rend la main tout de suite et rappelle plus
+tard : le fil principal reste libre pour faire le travail que le rappel attend.
+
 ## L'étagère
 
 ### L'alignement, et pourquoi les lignes tombaient au fond
@@ -1020,6 +1067,7 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `Sources/Myosotis/ImageJobs.swift` | ImageIO |
 | `Sources/Myosotis/AVJobs.swift` | AVFoundation / VideoToolbox / CoreAudio |
 | `Sources/Myosotis/PDFJobs.swift` | CoreGraphics, PDFKit, système de texte d'AppKit |
+| `Sources/Myosotis/WebJobs.swift` | pages web rendues par WebKit, hors écran et hors ligne |
 | `Sources/Myosotis/IconJobs.swift` | `.icns` par iconutil, `.ico` par ImageIO |
 | `Sources/Myosotis/GIFJobs.swift` | GIF animé par ImageIO, depuis vidéo / séquence / images |
 | `Sources/Myosotis/Archives.swift` | extraire et lister, par `ditto` et `tar` |

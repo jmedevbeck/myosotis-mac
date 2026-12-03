@@ -18,8 +18,38 @@ mise à jour compare, pas le numéro de version.
 
 ## Pas encore publié
 
-Rien ne change dans l'app elle-même. Tout est du côté de ce qu'on peut vérifier
-sans me croire sur parole. Aucun de ces trois points ne remplace une
+### Les pages web, rendues par WebKit
+
+Un `.html` devient un genre à part, avec ses propres pétales. Il était traité
+comme un document, donc lu par le système de texte d'AppKit — qui respecte les
+polices et les couleurs mais **aplatit la mise en page** et n'exécute aucun
+script. Une page passe maintenant par une `WKWebView` hors écran, et ce qui en
+sort est ce qu'un navigateur montre.
+
+- **PDF A4, Letter, A5** — paginé par la machinerie d'impression, `@media print`
+  respecté.
+- **PDF page entière** — une seule page, à la forme du contenu.
+- **PNG et JPG**, la page entière, capturée à 2×.
+- **Bureau 1440 · Tablette 820 · Téléphone 390** — la même page aux largeurs
+  qu'on vérifie vraiment.
+- **TXT, DOCX, RTF** restent disponibles : ce que la page *dit*, par le système
+  de texte.
+
+**Rien n'est téléchargé.** Une règle de contenu bloque tous les schémas sauf
+`file:` et `data:` : convertir une page ne peut pas la faire appeler dehors.
+Vérifié à la main avec un serveur local — sans la règle la page prend la feuille
+distante, avec la règle non. *Ce blocage n'a pas encore de test automatique.*
+
+17 vérifications nouvelles, dont deux qui échantillonnent la couleur d'un pixel
+pour prouver que la grille CSS a bien été mise en page, et une qui prouve que le
+script de la page a tourné. **441 ok, 0 échec, 87 ignoré.**
+
+Pas fait : le SVG. Il appartient à l'anneau image, pas à celui des pages, et
+c'est un autre changement.
+
+### Ce qu'on peut vérifier sans me croire sur parole
+
+Rien ne change dans l'app elle-même. Aucun de ces trois points ne remplace une
 notarisation par Apple, qui reste le seul vrai palier.
 
 - **Des vérifications publiques.** Il n'y avait aucune intégration continue —

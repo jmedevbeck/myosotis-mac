@@ -150,6 +150,10 @@ enum SelfTest {
         await clipboardChecks(image, in: directory.appendingPathComponent("presse-papier"))
 
         say("")
+        say("=== PAGES WEB, RENDUES PAR WEBKIT ===")
+        await webChecks(in: directory.appendingPathComponent("web"))
+
+        say("")
         say("=== LES DIX CONSTATS DE L'AUDIT ===")
         await auditChecks(in: directory.appendingPathComponent("audit"))
 
@@ -428,6 +432,124 @@ enum SelfTest {
                                    frames: [1], urls: [URL(fileURLWithPath: "/x/a.exr")])
         check("et un préfixe ordinaire n'est pas touché",
               normal.printfPattern == "shot_%04d.exr")
+    }
+
+    /// Pages rendered by WebKit.
+    ///
+    /// What is really being tested is the difference with AppKit's text system,
+    /// which already read HTML before this: the colour samples prove a layout
+    /// happened, and the heading proves a script ran. Neither is true of the
+    /// text reader, and both are the whole reason this exists.
+    private static func webChecks(in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let page = root.appendingPathComponent("page.html")
+        // 300 px of two coloured halves side by side, then a tall white filler
+        // so the content is far taller than any viewport.
+        let html = """
+        <!doctype html><html><head><meta charset="utf-8">
+        <link rel="stylesheet" href="http://127.0.0.1:9/interdit.css">
+        <style>
+          body { margin: 0; background: #FFFFFF; font-family: Helvetica, sans-serif; }
+          .grid { display: grid; grid-template-columns: 1fr 1fr; }
+          .left  { background: #2A5BC9; height: 300px; }
+          .right { background: #0E5A3C; height: 300px; }
+          h1 { margin: 0; font-size: 48px; }
+          .tall { height: 1600px; }
+        </style></head><body>
+        <div class="grid"><div class="left"></div><div class="right"></div></div>
+        <h1 id="t">pas encore</h1>
+        <div class="tall"></div>
+        <script>document.getElementById("t").textContent = "rendu par le moteur";</script>
+        </body></html>
+        """
+        guard (try? html.write(to: page, atomically: true, encoding: .utf8)) != nil else {
+            check("fixture page web", false); return
+        }
+
+        // --- La capture ------------------------------------------------------
+        let shot = root.appendingPathComponent("capture.png")
+        let rendered = await WebJobs.image(page, type: .png, width: 800, to: shot)
+        guard rendered != nil else {
+            check("rendre la page en PNG", false); return
+        }
+        check("la page sort en PNG", FileManager.default.fileExists(atPath: shot.path))
+        // Capturée à 2x : 800 points de large font 1600 pixels.
+        check("la capture est en 2x (1600 px pour 800 points)", pixelWidth(shot) == 1600)
+        // Toute la hauteur, pas la seule fenêtre : 300 + le titre + 1600.
+        let tall = (imageProperty(shot, kCGImagePropertyPixelHeight) ?? 0) > 1900 * 2
+        check("la capture prend toute la page, pas la fenêtre", tall)
+
+        // Le test qui compte : la grille CSS a bien été mise en page. Le lecteur
+        // d'AppKit aurait mis les deux blocs l'un sous l'autre, donc à droite il
+        // y aurait du blanc.
+        let left = pixel(shot, x: 400, y: 300)
+        let right = pixel(shot, x: 1200, y: 300)
+        check("la moitié gauche est bleue — la grille CSS est mise en page",
+              near(left, r: 0x2A, g: 0x5B, b: 0xC9))
+        check("la moitié droite est verte, donc côte à côte et non l'une sous l'autre",
+              near(right, r: 0x0E, g: 0x5A, b: 0x3C))
+
+        // --- Le PDF d'une seule page ----------------------------------------
+        let long = root.appendingPathComponent("page-entiere.pdf")
+        let madeLong = await WebJobs.pdf(page, paper: nil, to: long)
+        check("la page sort en PDF d'une seule page", madeLong != nil)
+        if madeLong != nil, let document = PDFDocument(url: long) {
+            check("le PDF « page entière » tient en une page", document.pageCount == 1)
+            let bounds = document.page(at: 0)?.bounds(for: .mediaBox) ?? .zero
+            check("et il a la hauteur du contenu, pas celle d'une feuille",
+                  bounds.height > 1_900)
+            // Le script a tourné : le lecteur de texte d'AppKit n'exécute rien.
+            let text = document.string ?? ""
+            check("le JavaScript de la page a tourné", text.contains("rendu par le moteur"))
+            check("et l'état d'avant le script n'est plus là", !text.contains("pas encore"))
+        } else if madeLong != nil {
+            check("relire le PDF « page entière »", false)
+        }
+
+        // --- Le PDF paginé ---------------------------------------------------
+        let a4 = root.appendingPathComponent("page-a4.pdf")
+        let madeA4 = await WebJobs.pdf(page, paper: .a4, to: a4)
+        check("la page sort en PDF A4", madeA4 != nil)
+        if madeA4 != nil, let document = PDFDocument(url: a4) {
+            check("le A4 est paginé, pas étiré sur une page", document.pageCount > 1)
+            check("et ses pages sont au format A4", isA4(a4))
+        } else if madeA4 != nil {
+            check("relire le PDF A4", false)
+        }
+
+        // --- Le routage -------------------------------------------------------
+        check("un .html est une page web, plus un document",
+              MediaKind.of(page) == .web)
+        check("un .docx reste un document",
+              MediaKind.of(URL(fileURLWithPath: "/x/rapport.docx")) == .document)
+        check("une capture ne consomme jamais la page",
+              PetalAction.webImage(type: .png, width: 800).replacesSource == false)
+        check("mais le PDF, si", PetalAction.webPDF(paper: .a4).replacesSource)
+    }
+
+    /// The colour at a pixel, for checking that something was actually drawn
+    /// where a layout engine would have drawn it.
+    private static func pixel(_ url: URL, x: Int, y: Int) -> (r: Int, g: Int, b: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        guard x < image.width, y < image.height else { return nil }
+        var bytes = [UInt8](repeating: 0, count: 4)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: &bytes, width: 1, height: 1,
+                                      bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.draw(image, in: CGRect(x: -x, y: -(image.height - y - 1),
+                                       width: image.width, height: image.height))
+        return (Int(bytes[0]), Int(bytes[1]), Int(bytes[2]))
+    }
+
+    /// Colour comparison with room for the one or two levels a renderer moves.
+    private static func near(_ sample: (r: Int, g: Int, b: Int)?,
+                             r: Int, g: Int, b: Int, slack: Int = 6) -> Bool {
+        guard let sample else { return false }
+        return abs(sample.r - r) <= slack && abs(sample.g - g) <= slack
+            && abs(sample.b - b) <= slack
     }
 
     private static func originalsPolicy(in root: URL) {
