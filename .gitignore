@@ -1,0 +1,9 @@
+# Build output
+.build/
+dist/
+
+# An ffmpeg binary dropped here is not ours to redistribute.
+vendor/
+
+.DS_Store
+*.xcuserstate

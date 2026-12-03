@@ -1,0 +1,635 @@
+import AppKit
+import ImageIO
+import AVFoundation
+
+/// Dispatches a petal to the right worker. Never touches the source file:
+/// results land next to it, or in ~/Downloads when that folder is read-only.
+enum Converter {
+
+    struct Outcome {
+        var done: Int = 0
+        var failed: Int = 0
+        var message: String = ""
+    }
+
+    typealias Reporter = (String) -> Void
+
+    /// Set by the app so an open shelf panel redraws after a petal adds to it.
+    /// The converter must not know what a panel is, so it is a hook, not a call.
+    @MainActor static var shelfDidChange: (() -> Void)?
+
+    // MARK: - Capability
+
+    private static let writableTypes: Set<String> = {
+        guard let ids = CGImageDestinationCopyTypeIdentifiers() as? [String] else { return [] }
+        return Set(ids)
+    }()
+
+    static func canWrite(_ type: ImageType) -> Bool {
+        writableTypes.contains(type.identifier)
+    }
+
+    static let ffmpegPath: String? = {
+        let candidates = [
+            Bundle.main.url(forResource: "ffmpeg", withExtension: nil)?.path,
+            "/opt/homebrew/bin/ffmpeg",
+            "/usr/local/bin/ffmpeg",
+            "/opt/local/bin/ffmpeg"
+        ].compactMap { $0 }
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }()
+
+    // MARK: - Entry point
+
+    static func perform(_ petal: Petal,
+                        on urls: [URL],
+                        report: @escaping Reporter,
+                        completion: @escaping (Outcome) -> Void) {
+        let relay: Reporter = { text in
+            DispatchQueue.main.async { report(text) }
+        }
+        Task.detached(priority: .userInitiated) {
+            let outcome = await execute(petal, on: urls, report: relay)
+            DispatchQueue.main.async { completion(outcome) }
+        }
+    }
+
+    /// Also the entry point used by `--selftest`.
+    static func execute(_ petal: Petal,
+                        on urls: [URL],
+                        report: @escaping Reporter) async -> Outcome {
+        var outcome = await run(petal, on: urls, report: report)
+        // Only after the whole job succeeded, and only for a petal that really
+        // replaces its source. Anything else keeps the file, whatever the
+        // setting says.
+        guard Settings.originals != .keep,
+              petal.action.replacesSource,
+              outcome.failed == 0, outcome.done > 0 else { return outcome }
+        if let note = await Originals.dispose(urls, producing: petal.label) {
+            outcome.message += " · \(note)"
+        }
+        return outcome
+    }
+
+    private static func run(_ petal: Petal,
+                            on urls: [URL],
+                            report: @escaping Reporter) async -> Outcome {
+        switch petal.action {
+
+        case let .image(type, quality, maxWidth, strip):
+            return ImageJobs.run(urls, type: type, quality: quality,
+                                 maxWidth: maxWidth, strip: strip)
+
+        case let .avPreset(name, container):
+            return await each(urls, verb: petal.label) { url in
+                await AVJobs.runPreset(url, presetName: name, container: container,
+                                       label: petal.label, report: report)
+            }
+
+        case let .avSizeLimited(megabytes):
+            let bytes = Int64(megabytes) * 1_000_000
+            return await each(urls, verb: petal.label) { url in
+                await AVJobs.runPreset(url, presetName: AVAssetExportPresetHighestQuality,
+                                       container: .mp4, label: petal.label,
+                                       limitBytes: bytes, report: report)
+            }
+
+        case .avStripAudio:
+            return await each(urls, verb: petal.label) { url in
+                await AVJobs.runStripAudio(url, label: petal.label, report: report)
+            }
+
+        case .avAudioOnly:
+            return await each(urls, verb: petal.label) { url in
+                await AVJobs.runPreset(url, presetName: AVAssetExportPresetAppleM4A,
+                                       container: .m4a, label: petal.label, report: report)
+            }
+
+        case .avStillFrame:
+            return await each(urls, verb: petal.label) { url in
+                await AVJobs.runStillFrame(url)
+            }
+
+        case let .audioNative(format, bitrate):
+            if case .m4a = format {
+                return await each(urls, verb: "M4A") { url in
+                    await AVJobs.runAudioAAC(url, bitrate: bitrate)
+                }
+            }
+            return await each(urls, verb: format.ext.uppercased()) { url in
+                AVJobs.runAudioNative(url, format: format, bitrate: bitrate)
+            }
+
+        case let .sequenceMovie(codec, fps, maxWidth):
+            guard let sequence = FrameSequence.detect(from: urls) else { return noSequence }
+            guard sequence.isNativelyReadable else { return dpxNeedsFFmpeg }
+            let result = await SequenceJobs.encode(sequence, codec: codec, fps: fps,
+                                                   maxWidth: maxWidth, label: petal.label,
+                                                   report: report)
+            guard let url = result.url else {
+                return Outcome(failed: 1, message: L("%@ failed", petal.label))
+            }
+            var detail = "\(sequence.count) images"
+            if codec == .proRes4444 { detail += result.deep ? ", 16 bits" : ", 8 bits" }
+            if !sequence.missing.isEmpty { detail += ", \(sequence.missing.count) trou(s)" }
+            return Outcome(done: 1,
+                           message: "\(petal.label) → \(url.lastPathComponent) · \(detail)")
+
+        case let .sequenceStills(type, deep):
+            guard let sequence = FrameSequence.detect(from: urls) else { return noSequence }
+            guard sequence.isNativelyReadable else { return dpxNeedsFFmpeg }
+            return SequenceJobs.stills(sequence, type: type, deep: deep,
+                                       label: petal.label, report: report)
+
+        case .sequenceFirstFrame:
+            guard let sequence = FrameSequence.detect(from: urls) else { return noSequence }
+            guard sequence.isNativelyReadable else { return dpxNeedsFFmpeg }
+            let single = FrameSequence(directory: sequence.directory,
+                                       prefix: sequence.prefix,
+                                       ext: sequence.ext,
+                                       padding: sequence.padding,
+                                       frames: [sequence.firstFrame],
+                                       urls: [sequence.urls[0]])
+            return SequenceJobs.stills(single, type: .png, deep: true,
+                                       label: petal.label, report: report)
+
+        case .sequenceContactSheet:
+            guard let sequence = FrameSequence.detect(from: urls) else { return noSequence }
+            guard sequence.isNativelyReadable else { return dpxNeedsFFmpeg }
+            guard let url = SequenceJobs.contactSheet(sequence) else {
+                return Outcome(failed: 1, message: L("Sheet failed"))
+            }
+            return Outcome(done: 1, message: L("Sheet → %@", url.lastPathComponent))
+
+        case .sequenceReport:
+            guard let sequence = FrameSequence.detect(from: urls) else { return noSequence }
+            return Outcome(done: 1, message: SequenceJobs.gapReport(sequence))
+
+        case let .sequenceFFmpeg(ext, args, fps):
+            guard let sequence = FrameSequence.detect(from: urls) else { return noSequence }
+            return runSequenceFFmpeg(sequence, ext: ext, args: args, fps: fps, verb: petal.label)
+
+        case let .ffmpeg(ext, args):
+            return await runFFmpeg(urls, ext: ext, args: args,
+                                   verb: petal.label, report: report)
+
+        case let .pdfFromImages(paper):
+            // One PDF for the whole selection: gathering the pages is the point.
+            guard let first = urls.first else { return Outcome() }
+            let stem = urls.count == 1
+                ? first.deletingPathExtension().lastPathComponent
+                : first.deletingLastPathComponent().lastPathComponent
+            let target = output(in: destinationDirectory(for: first),
+                                base: stem.isEmpty ? "images" : stem, ext: "pdf")
+            guard let written = PDFJobs.imagesToPDF(urls, paper: paper, to: target) else {
+                return Outcome(failed: urls.count, message: L("PDF failed"))
+            }
+            return Outcome(done: urls.count,
+                           message: L("PDF %@ → %@ · %d page(s)", paper.label, written.lastPathComponent, urls.count))
+
+        case let .pdfFromDocument(paper):
+            return await each(urls, verb: "PDF \(paper.label)") { url in
+                let target = output(for: url, ext: "pdf")
+                return await MainActor.run {
+                    PDFJobs.documentToPDF(url, paper: paper, to: target)
+                }
+            }
+
+        case let .documentText(format):
+            return await each(urls, verb: format.ext.uppercased()) { url in
+                let target = output(for: url, ext: format.ext)
+                return await MainActor.run {
+                    PDFJobs.documentToText(url, format: format, to: target)
+                }
+            }
+
+        case let .pdfPages(type, dpi, onlyFirst):
+            var outcome = Outcome()
+            var lastOutput: URL?
+            for url in urls {
+                let written = PDFJobs.pdfToImages(url, type: type, dpi: dpi,
+                                                  onlyFirst: onlyFirst)
+                if written.isEmpty {
+                    outcome.failed += 1
+                } else {
+                    outcome.done += written.count
+                    lastOutput = written.last
+                }
+            }
+            if outcome.done > 1 {
+                outcome.message = L("%@ → %d images", petal.label, outcome.done)
+            } else {
+                outcome.message = summary(outcome, verb: petal.label,
+                                          lastOutput: lastOutput, total: urls.count)
+            }
+            return outcome
+
+        case let .pdfCompress(dpi, quality):
+            return await each(urls, verb: petal.label) { url in
+                PDFJobs.compressPDF(url, dpi: dpi, quality: quality,
+                                    to: output(for: url, ext: "pdf"))
+            }
+
+        case .pdfMerge:
+            guard let first = urls.first else { return Outcome() }
+            guard urls.count > 1 else {
+                return Outcome(failed: 1, message: L("Merge: at least two PDFs are needed"))
+            }
+            let folder = destinationDirectory(for: first)
+            let target = output(in: folder, base: "fusion", ext: "pdf")
+            guard let merged = PDFJobs.mergePDFs(urls, to: target) else {
+                return Outcome(failed: urls.count, message: L("Merge failed"))
+            }
+            let pages = PDFJobs.pageCount(merged) ?? 0
+            return Outcome(done: urls.count,
+                           message: L("Merge → %@ · %d pages", merged.lastPathComponent, pages))
+
+        case .pdfTextLayer:
+            let outcome = await each(urls, verb: "TXT") { url in
+                PDFJobs.pdfText(url, to: output(for: url, ext: "txt"))
+            }
+            if outcome.done == 0, outcome.failed > 0 {
+                return Outcome(failed: outcome.failed,
+                               message: L("No text layer: this PDF is an image"))
+            }
+            return outcome
+
+        case let .iconSet(ico):
+            return await each(urls, verb: petal.label) { url in
+                IconJobs.run(url, ico: ico)
+            }
+
+        case let .animatedGIF(fps, width):
+            return await runAnimatedGIF(urls, fps: fps, width: width,
+                                        label: petal.label, report: report)
+
+        case let .transcribe(srt, localeID):
+            var outcome = Outcome()
+            var last: URL?
+            var failure: SpeechJobs.Failure?
+            for url in urls {
+                let target = output(for: url, ext: srt ? "srt" : "txt")
+                switch await SpeechJobs.transcribe(url, localeID: localeID, srt: srt,
+                                                   to: target, report: report) {
+                case let .success(written):
+                    outcome.done += 1
+                    last = written
+                case let .failure(reason):
+                    outcome.failed += 1
+                    failure = reason
+                }
+            }
+            // A refusal has a reason worth saying -- "échec" would hide that the
+            // language simply is not installed for offline use.
+            if outcome.done == 0, let failure {
+                outcome.message = failure.message
+            } else {
+                outcome.message = summary(outcome, verb: petal.label,
+                                          lastOutput: last, total: urls.count)
+            }
+            return outcome
+
+        case .extract:
+            var outcome = Outcome()
+            var last: URL?
+            var files = 0
+            for url in urls {
+                guard let result = Archives.extract(url, to: destinationDirectory(for: url)) else {
+                    outcome.failed += 1
+                    continue
+                }
+                outcome.done += 1
+                files += result.count
+                last = result.folder
+            }
+            if outcome.done > 0, let last {
+                outcome.message = L("Extracted → %@ · %d file(s)", last.lastPathComponent, files)
+            } else {
+                outcome.message = L("Extract failed (%d/%d)", outcome.failed, urls.count)
+            }
+            return outcome
+
+        case .listArchive:
+            guard let first = urls.first else { return Outcome() }
+            guard let entries = Archives.list(first) else {
+                return Outcome(failed: 1, message: L("List: unreadable archive"))
+            }
+            // The list goes to the clipboard, because a toast cannot hold it.
+            let text = entries.joined(separator: "\n")
+            await MainActor.run {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+            let head = entries.prefix(3).map {
+                URL(fileURLWithPath: $0).lastPathComponent
+            }.joined(separator: ", ")
+            return Outcome(done: 1,
+                           message: L("%d file(s) · %@… · list copied", entries.count, head))
+
+        case .copyPath:
+            let text = urls.map(\.path).joined(separator: "\n")
+            await MainActor.run {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+            return Outcome(done: urls.count, message: L("Path copied"))
+
+        case .copyFile:
+            await MainActor.run {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects(urls.map { $0 as NSURL })
+            }
+            return Outcome(done: urls.count, message: L("File copied"))
+
+        case .zip:
+            return runZip(urls)
+
+        case .reveal:
+            await MainActor.run {
+                NSWorkspace.shared.activateFileViewerSelecting(urls)
+            }
+            return Outcome(done: urls.count, message: L("Revealed in the Finder"))
+
+        case .airDrop:
+            let message = await MainActor.run { FileActions.airDrop(urls) }
+            return Outcome(done: urls.count, message: message)
+
+        case .moveTo:
+            let result = await MainActor.run { FileActions.move(urls) }
+            // A cancelled panel is neither a success nor a failure: nothing was
+            // asked for in the end.
+            guard result.moved > 0 || result.failed > 0 else {
+                return Outcome(done: urls.count, message: result.message)
+            }
+            return Outcome(done: result.moved, failed: result.failed,
+                           message: result.message)
+
+        case .terminal:
+            let message = await FileActions.openTerminal(urls)
+            return Outcome(done: urls.count, message: message)
+
+        case .shelve:
+            let added = ShelfStore.add(urls)
+            let total = ShelfStore.count
+            await MainActor.run { shelfDidChange?() }
+            if added == 0 {
+                return Outcome(done: urls.count,
+                               message: L("Already on the shelf · %d in all", total))
+            }
+            return Outcome(done: added,
+                           message: L("On the shelf · %d file(s)", total))
+        }
+    }
+
+    /// A GIF can come from a video, a frame sequence or a pile of stills, and
+    /// the right source is whatever was dragged -- so the routing happens here
+    /// rather than in three separate petals.
+    private static func runAnimatedGIF(_ urls: [URL],
+                                       fps: Int, width: Int,
+                                       label: String,
+                                       report: @escaping Reporter) async -> Outcome {
+        guard let first = urls.first else { return Outcome() }
+
+        if let sequence = FrameSequence.detect(from: urls) {
+            guard sequence.isNativelyReadable else { return dpxNeedsFFmpeg }
+            let target = output(in: destinationDirectory(for: sequence.anchor),
+                                base: sequence.baseName, ext: "gif")
+            guard let written = GIFJobs.fromSequence(sequence, fps: fps, width: width,
+                                                     to: target, report: report) else {
+                return Outcome(failed: 1, message: L("GIF failed"))
+            }
+            return Outcome(done: 1, message: L("GIF → %@", written.lastPathComponent))
+        }
+
+        // Several stills dragged together become the frames, in the order the
+        // Finder handed them over.
+        if urls.count > 1, MediaKind.of(first) == .image {
+            let target = output(in: destinationDirectory(for: first),
+                                base: first.deletingPathExtension().lastPathComponent,
+                                ext: "gif")
+            guard let written = GIFJobs.fromImages(urls, fps: fps, width: width,
+                                                   to: target) else {
+                return Outcome(failed: urls.count, message: L("GIF failed"))
+            }
+            return Outcome(done: urls.count,
+                           message: L("GIF → %@ · %d images", written.lastPathComponent, urls.count))
+        }
+
+        return await each(urls, verb: label) { url in
+            await GIFJobs.fromVideo(url, fps: fps, width: width,
+                                    to: output(for: url, ext: "gif"), report: report)
+        }
+    }
+
+    /// Runs a per-file job over the selection and builds the summary.
+    private static func each(_ urls: [URL],
+                             verb: String,
+                             job: (URL) async -> URL?) async -> Outcome {
+        var outcome = Outcome()
+        var lastOutput: URL?
+        for url in urls {
+            if let output = await job(url) {
+                outcome.done += 1
+                lastOutput = output
+            } else {
+                outcome.failed += 1
+            }
+        }
+        outcome.message = summary(outcome, verb: verb,
+                                  lastOutput: lastOutput, total: urls.count)
+        return outcome
+    }
+
+    // MARK: - Sequence helpers
+
+    private static var noSequence: Outcome {
+        Outcome(failed: 1, message: L("No sequence recognised here"))
+    }
+
+    private static var dpxNeedsFFmpeg: Outcome {
+        Outcome(failed: 1, message: L("DPX: ImageIO cannot read it, ffmpeg is needed"))
+    }
+
+    /// A whole sequence in one ffmpeg call, via its printf pattern.
+    /// ffmpeg stops at the first hole, which is what the gap check is for.
+    private static func runSequenceFFmpeg(_ sequence: FrameSequence,
+                                          ext: String,
+                                          args: [String],
+                                          fps: Int,
+                                          verb: String) -> Outcome {
+        guard let ffmpeg = ffmpegPath else {
+            return Outcome(failed: 1, message: L("ffmpeg missing — brew install ffmpeg"))
+        }
+        let output = output(in: sequence.directory, base: sequence.baseName, ext: ext)
+        let input = sequence.directory.appendingPathComponent(sequence.printfPattern).path
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: ffmpeg)
+        process.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error",
+                             "-framerate", String(fps),
+                             "-start_number", String(sequence.firstFrame),
+                             "-i", input] + args + [output.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+            if process.terminationStatus == 0 {
+                return Outcome(done: 1,
+                               message: L("%@ → %@ · %d images", verb, output.lastPathComponent, sequence.count))
+            }
+        } catch { }
+        try? FileManager.default.removeItem(at: output)
+        return Outcome(failed: 1, message: L("%@ failed", verb))
+    }
+
+    // MARK: - ffmpeg
+
+    private static func runFFmpeg(_ urls: [URL],
+                                  ext: String,
+                                  args: [String],
+                                  verb: String,
+                                  report: @escaping Reporter) async -> Outcome {
+        guard let ffmpeg = ffmpegPath else {
+            return Outcome(failed: urls.count,
+                           message: L("ffmpeg missing — brew install ffmpeg"))
+        }
+        var outcome = Outcome()
+        var lastOutput: URL?
+        for (index, url) in urls.enumerated() {
+            if urls.count > 1 {
+                report("\(verb) \(index + 1)/\(urls.count)")
+            }
+            let output = self.output(for: url, ext: ext)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: ffmpeg)
+            process.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error",
+                                 "-i", url.path] + args + [output.path]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            do {
+                try process.run()
+                process.waitUntilExit()
+                if process.terminationStatus == 0 {
+                    outcome.done += 1
+                    lastOutput = output
+                } else {
+                    outcome.failed += 1
+                    try? FileManager.default.removeItem(at: output)
+                }
+            } catch {
+                outcome.failed += 1
+            }
+        }
+        outcome.message = summary(outcome, verb: verb,
+                                  lastOutput: lastOutput, total: urls.count)
+        return outcome
+    }
+
+    // MARK: - ZIP
+
+    private static func runZip(_ urls: [URL]) -> Outcome {
+        guard let first = urls.first else { return Outcome() }
+        let parent = first.deletingLastPathComponent()
+        let name = urls.count == 1
+            ? first.deletingPathExtension().lastPathComponent
+            : parent.lastPathComponent
+        let output = unique(in: destinationDirectory(for: first),
+                            base: name.isEmpty ? "archive" : name,
+                            ext: "zip")
+
+        // ditto keeps resource forks and is the right tool -- but `-c -k` takes
+        // exactly one source, so a multi-file selection has to go through zip,
+        // run from the shared parent folder so the archive holds plain names
+        // instead of the whole path from the volume root.
+        let process = Process()
+        let sharedParent = urls.allSatisfy { $0.deletingLastPathComponent() == parent }
+        if urls.count == 1 {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent",
+                                 first.path, output.path]
+        } else {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+            process.arguments = ["-r", "-X", "-q", output.path]
+                + (sharedParent ? urls.map(\.lastPathComponent) : urls.map(\.path))
+            if sharedParent { process.currentDirectoryURL = parent }
+        }
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+            if process.terminationStatus == 0 {
+                return Outcome(done: urls.count,
+                               message: L("ZIP → %@", output.lastPathComponent))
+            }
+        } catch { }
+        try? FileManager.default.removeItem(at: output)
+        return Outcome(failed: urls.count, message: L("ZIP failed"))
+    }
+
+    // MARK: - Paths
+
+    /// Where results go instead of "next to the source", for the one caller
+    /// that needs it: a watched folder, which must not drop its output back
+    /// into the folder it is watching or it would convert its own output for
+    /// ever.
+    ///
+    /// Task-local rather than a stored property, so two conversions running at
+    /// once cannot read each other's destination. Note that `perform` starts a
+    /// *detached* task, which inherits no task-local values -- a caller that
+    /// needs the override calls `execute` directly inside `withValue`.
+    @TaskLocal static var destinationOverride: URL?
+
+    static func destinationDirectory(for input: URL) -> URL {
+        if let override = destinationOverride,
+           FileManager.default.isWritableFile(atPath: override.path) {
+            return override
+        }
+        let dir = input.deletingLastPathComponent()
+        if FileManager.default.isWritableFile(atPath: dir.path) { return dir }
+        return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+    }
+
+    /// The file a job should write to: same folder, same stem, new extension,
+    /// never clobbering anything that is already there.
+    static func output(for input: URL, ext: String) -> URL {
+        unique(in: destinationDirectory(for: input),
+               base: input.deletingPathExtension().lastPathComponent,
+               ext: ext)
+    }
+
+    /// Same, for jobs that name their output after a whole sequence.
+    static func output(in directory: URL, base: String, ext: String) -> URL {
+        unique(in: directory, base: base, ext: ext)
+    }
+
+    private static func unique(in directory: URL, base: String, ext: String) -> URL {
+        var candidate = directory.appendingPathComponent("\(base).\(ext)")
+        var n = 1
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = directory.appendingPathComponent("\(base) (\(n)).\(ext)")
+            n += 1
+        }
+        return candidate
+    }
+
+    // MARK: - Summary
+
+    static func summary(_ outcome: Outcome,
+                        verb: String,
+                        lastOutput: URL?,
+                        total: Int) -> String {
+        if outcome.failed == 0, outcome.done == 1, let lastOutput {
+            return "\(verb) → \(lastOutput.lastPathComponent)"
+        }
+        if outcome.failed == 0 {
+            return L("%@ → %d files", verb, outcome.done)
+        }
+        if outcome.done == 0 {
+            return L("%@ failed (%d/%d)", verb, outcome.failed, total)
+        }
+        return L("%@ → %d ok, %d failed", verb, outcome.done, outcome.failed)
+    }
+}

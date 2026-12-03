@@ -1,0 +1,3 @@
+/* Le système affiche ce texte dans sa propre alerte : il lit le bundle, pas le
+   processus, donc la table Swift ne peut pas l'atteindre. */
+"NSSpeechRecognitionUsageDescription" = "Rosace transcrit l'audio en texte sur votre Mac, sans l'envoyer ailleurs.";

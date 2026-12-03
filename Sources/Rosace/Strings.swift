@@ -1,0 +1,334 @@
+import Foundation
+
+/// Everything the user reads goes through `L`.
+///
+/// A Swift table rather than `.strings` files in `.lproj` folders, for one
+/// concrete reason: `--selftest` runs the bare executable, which has no bundle
+/// at all, so `Bundle.main.localizedString` would return the key every time and
+/// the French side would never be tested. A table in the binary behaves the
+/// same in the bundle and out of it, and the self-test can walk every key.
+///
+/// Keys are the English text. A missing key therefore degrades to English
+/// rather than to a visible identifier -- and the self-test fails, so it does
+/// not stay missing.
+enum Lang: String, CaseIterable {
+    case system, en, fr
+
+    var label: String {
+        switch self {
+        case .system: return L("Follow the system")
+        case .en:     return "English"
+        case .fr:     return "Français"
+        }
+    }
+}
+
+enum Loc {
+
+    private static let key = "language"
+
+    /// What the user picked, which may be "follow the system".
+    static var preference: Lang {
+        get {
+            guard let raw = UserDefaults.standard.string(forKey: key),
+                  let lang = Lang(rawValue: raw) else { return .system }
+            return lang
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: key)
+            resolved = resolve(newValue)
+        }
+    }
+
+    /// The language actually in use: never `.system`.
+    static var resolved: Lang = resolve(preference)
+
+    private static func resolve(_ preference: Lang) -> Lang {
+        guard preference == .system else { return preference }
+        // Only French gets a translation, so anything else is English.
+        let codes = Locale.preferredLanguages.map { $0.lowercased() }
+        return codes.first?.hasPrefix("fr") == true ? .fr : .en
+    }
+
+    static func t(_ key: String) -> String {
+        guard resolved == .fr else { return key }
+        return french[key] ?? key
+    }
+
+    /// Every key, for the self-test.
+    static var keys: [String] { Array(french.keys) }
+
+    /// Keys that no `L("…")` literal mentions, because they are resolved from a
+    /// stored value: theme names go through `Theme.label`, and "Follow the
+    /// system" through `Lang.label`. `tools/check-strings.sh` knows about these.
+    static let indirectKeys = ["Night", "Stained glass", "Spectrum", "Follow the system"]
+
+    static let french: [String: String] = [
+        // MARK: Rings and kinds
+        "Convert": "Convertir",
+        "Tools": "Outils",
+        "Actions": "Actions",
+        "image": "image",
+        "video": "vidéo",
+        "audio": "audio",
+        "sequence": "séquence",
+        "document": "document",
+        "archive": "archive",
+        "file": "fichier",
+
+        // MARK: Petal labels
+        "Path": "Chemin",
+        "File": "Fichier",
+        "Move": "Déplacer",
+        "Shelf": "Étagère",
+        "Icon": "Icône",
+        "Compress": "Compresser",
+        "Clean": "Nettoyer",
+        "Still frame": "Image fixe",
+        "Audio only": "Audio seul",
+        "No audio": "Sans audio",
+        "Text": "Texte",
+        "Subtitles": "Sous-titres",
+        "Gaps": "Trous",
+        "Sheet": "Planche",
+        "1st frame": "1re image",
+        "1st page": "1re page",
+        "Merge": "Fusionner",
+        "Extract": "Extraire",
+        "List": "Lister",
+        "Fades": "Fondus",
+
+        // MARK: Petal subtitles
+        "copy": "copier",
+        "to…": "vers…",
+        "keep": "garder",
+        "here": "ici",
+        "reveal": "révéler",
+        "send": "envoyer",
+        "width": "largeur",
+        "check": "vérifier",
+        "contact": "contact",
+        "per frame": "par image",
+        "into one PDF": "en un PDF",
+        "text layer": "couche texte",
+        "plain text": "texte brut",
+        "transcribe": "transcrire",
+        "alongside": "à côté",
+        "without opening": "sans ouvrir",
+        "remux": "remux",
+        "review": "review",
+        "sharing": "partage",
+        "light": "léger",
+        "strong": "fort",
+        "pixels": "pixels",
+        "compact": "compact",
+
+        // MARK: Units inside petal subtitles
+        "0.3 s": "0,3 s",
+        "1 s": "1 s",
+        "2 s": "2 s",
+        "24 fps": "24 i/s",
+        "25 fps": "25 i/s",
+        "30 fps": "30 i/s",
+        "48 fps": "48 i/s",
+        "8 MB": "8 Mo",
+        "10 MB": "10 Mo",
+        "< 25 MB": "< 25 Mo",
+        "PCM 24-bit": "PCM 24 bits",
+
+        // MARK: Themes
+        "Night": "Nuit",
+        "Stained glass": "Vitrail",
+        "Spectrum": "Spectre",
+        "Square corners": "Angles droits",
+        "Rounded corners": "Angles arrondis",
+
+        // MARK: Originals
+        "Keep the original": "Garder l'original",
+        "Move the original to the Trash": "Mettre l'original à la corbeille",
+        "Ask on every conversion": "Demander à chaque conversion",
+        "Keep": "Garder",
+        "Move to the Trash": "Mettre à la corbeille",
+        "Move the original to the Trash?": "Mettre l'original à la corbeille ?",
+        "Move %d originals to the Trash?": "Mettre %d originaux à la corbeille ?",
+        "%@ is written.\n\n%@%@": "%@ est écrit.\n\n%@%@",
+        "\n… and %d more": "\n… et %d autres",
+        "original moved to the Trash": "original à la corbeille",
+        "%d originals moved to the Trash": "%d originaux à la corbeille",
+        "original kept": "original non supprimé",
+        "%d to the Trash, %d kept": "%d à la corbeille, %d non supprimés",
+        "The Trash, never a permanent delete": "La corbeille, jamais une suppression définitive",
+
+        // MARK: Menu
+        "Rosace — idle": "Rosace — en veille",
+        "Rosace — allowed, but the tap is refused":
+            "Rosace — autorisée, mais le tap est refusé",
+        "Rosace — access refused": "Rosace — accès refusé",
+        "Drag a file + ⇧ convert · ⌃ tools · ⇧⌃ actions":
+            "Glisse un fichier + ⇧ convertir · ⌃ outils · ⇧⌃ actions",
+        "In the wheel: arrows move · Space settings · ⏎ run · ⎋ cancel":
+            "Dans la roue : les flèches déplacent · Espace réglages · ⏎ lancer · ⎋ annuler",
+        "ffmpeg: ready": "ffmpeg : prêt",
+        "ffmpeg: missing — click to install": "ffmpeg : absent — cliquer pour l'installer",
+        "ffmpeg is not installed": "ffmpeg n'est pas installé",
+        "Without it: no WEBP, no VP9, no AV1, no Opus, no fades, no denoise. macOS reads WebP but cannot write it, so this is not a system codec you can turn on — ffmpeg is the only way.\n\nOne command installs it:\n\n    %@\n\nThen quit and reopen Rosace: this line will read « ffmpeg: ready ».":
+            "Sans lui : pas de WEBP, pas de VP9, pas d'AV1, pas d'Opus, pas de fondus, pas de denoise. macOS lit le WebP mais ne sait pas l'écrire, donc ce n'est pas un codec système à activer — ffmpeg est la seule voie.\n\nUne commande l'installe :\n\n    %@\n\nPuis quitte et rouvre Rosace : cette ligne dira « ffmpeg : prêt ».",
+        "Copy and open Terminal": "Copier et ouvrir le Terminal",
+        "Copy the command": "Copier la commande",
+        "Command copied": "Commande copiée",
+        "Command copied — paste it in the Terminal": "Commande copiée — colle-la dans le Terminal",
+        "Appearance": "Apparence",
+        "Originals": "Originaux",
+        "Language": "Langue",
+        "Follow the system": "Suivre le système",
+        "Accessibility settings…": "Réglages d'accessibilité…",
+        "Quit Rosace": "Quitter Rosace",
+
+        // MARK: Updates
+        "Check for updates…": "Chercher une mise à jour…",
+        "Update available — %@": "Mise à jour disponible — %@",
+        "Install version %@?": "Installer la version %@ ?",
+        "Rosace will download it, replace itself and reopen. It takes a few seconds.":
+            "Rosace va la télécharger, se remplacer et rouvrir. Ça prend quelques secondes.",
+        "Install": "Installer",
+        "Later": "Plus tard",
+        "Rosace is up to date": "Rosace est à jour",
+        "Could not reach GitHub": "GitHub est injoignable",
+        "The update was not installed": "La mise à jour n'a pas été installée",
+        "The build downloaded is not signed by this project's certificate, so it was thrown away. Nothing on your Mac was changed.":
+            "La version téléchargée n'est pas signée par le certificat de ce projet, elle a été jetée. Rien n'a été changé sur ton Mac.",
+        "The download did not finish. Nothing on your Mac was changed.":
+            "Le téléchargement ne s'est pas terminé. Rien n'a été changé sur ton Mac.",
+        "%@\n\nNothing on your Mac was changed.": "%@\n\nRien n'a été changé sur ton Mac.",
+        "Updating Rosace": "Mise à jour de Rosace",
+        "Version %@": "Version %@",
+        "Downloading…": "Téléchargement…",
+        "Update complete — restarting": "Mise à jour terminée — redémarrage",
+        "OK": "OK",
+        "Rosace needs Accessibility access": "Rosace a besoin de l'accès Accessibilité",
+        "Rosace is ready": "Rosace est prête",
+
+        // MARK: Shelf
+        "Shelf — %d file(s)": "Étagère — %d fichier(s)",
+        "Empty.\n\nDrag files here, or use\nthe « Shelf » petal (⇧⌃).":
+            "Vide.\n\nGlisse des fichiers ici, ou utilise\nla pétale « Étagère » (⇧⌃).",
+        "Open it on drop": "L'ouvrir au dépôt",
+        "Empty the shelf": "Vider l'étagère",
+        "Remove from the shelf": "Retirer de l'étagère",
+        "On the shelf · %d file(s)": "Sur l'étagère · %d fichier(s)",
+        "Already on the shelf · %d in all": "Déjà sur l'étagère · %d en tout",
+
+        // MARK: Recipes and watched folders
+        "Recipes": "Recettes",
+        "Watched folders": "Dossiers surveillés",
+        "Save the last action…": "Enregistrer la dernière action…",
+        "No recipe": "Aucune recette",
+        "Clicking a recipe deletes it": "Cliquer une recette la supprime",
+        "Delete this recipe": "Supprimer cette recette",
+        "Save a recipe": "Enregistrer une recette",
+        "The last action: %@.": "La dernière action : %@.",
+        "Save": "Enregistrer",
+        "Cancel": "Annuler",
+        "This action can no longer be saved": "Cette action ne peut plus être enregistrée",
+        "Recipe « %@ » saved": "Recette « %@ » enregistrée",
+        "Recipe « %@ » deleted": "Recette « %@ » supprimée",
+        "%@ — out of date": "%@ — périmée",
+        "A recipe is needed first": "Il faut d'abord une recette",
+        "Watch a folder…": "Surveiller un dossier…",
+        "with « %@ »": "avec « %@ »",
+        "Watch": "Surveiller",
+        "Everything arriving in this folder will get « %@ ».":
+            "Tout ce qui arrive dans ce dossier recevra « %@ ».",
+        "%@ watched · %@": "%@ surveillé · %@",
+        "%@ is no longer watched": "%@ n'est plus surveillé",
+        "Stop watching": "Ne plus surveiller",
+        "%@ — not found": "%@ — introuvable",
+        "recipe gone": "recette disparue",
+        "Results go to %@/ · click to stop":
+            "Les résultats vont dans %@/ · cliquer pour arrêter",
+        "Converted": "Converti",
+        "%@: %@": "%@ : %@",
+        "%@: %@ %@": "%@ : %@ %@",
+        "folder": "dossier",
+
+        // MARK: Conversion messages
+        "Path copied": "Chemin copié",
+        "File copied": "Fichier copié",
+        "Revealed in the Finder": "Révélé dans le Finder",
+        "%@ failed": "%@ : échec",
+        "%@ failed (%d/%d)": "%@ : échec (%d/%d)",
+        "%@ → %d files": "%@ → %d fichiers",
+        "%@ → %@ · %d images": "%@ → %@ · %d images",
+        "ZIP → %@": "ZIP → %@",
+        "%@ → %d images": "%@ → %d images",
+
+        "%@ → %d ok, %d failed": "%@ → %d ok, %d échec",
+        "ZIP failed": "ZIP a échoué",
+        "No sequence recognised here": "Aucune séquence reconnue ici",
+        "DPX: ImageIO cannot read it, ffmpeg is needed":
+            "DPX : illisible par ImageIO, il faut ffmpeg",
+        "ffmpeg missing — brew install ffmpeg": "ffmpeg absent — brew install ffmpeg",
+        "%@ is not supported for writing here":
+            "%@ : écriture non prise en charge ici",
+        "No text layer: this PDF is an image": "Aucune couche texte : ce PDF est une image",
+        "Merge: at least two PDFs are needed": "Fusionner : il faut au moins deux PDF",
+        "Merge → %@ · %d pages": "Fusion → %@ · %d pages",
+        "Merge failed": "Fusion : échec",
+        "PDF failed": "PDF : échec",
+        "PDF %@ → %@ · %d page(s)": "PDF %@ → %@ · %d page(s)",
+        "Sheet failed": "Planche : échec",
+        "Sheet → %@": "Planche → %@",
+        "GIF failed": "GIF : échec",
+        "GIF → %@": "GIF → %@",
+        "GIF → %@ · %d images": "GIF → %@ · %d images",
+        "GIF %d/%d": "GIF %d/%d",
+        "GIF %d images": "GIF %d images",
+        "Extracted → %@ · %d file(s)": "Extrait → %@ · %d fichier(s)",
+        "Extract failed (%d/%d)": "Extraire : échec (%d/%d)",
+        "List: unreadable archive": "Lister : archive illisible",
+        "%d file(s) · %@… · list copied": "%d fichier(s) · %@… · liste copiée",
+        "%d images, %@, no gap": "%d images, %@, aucun trou",
+        "%d gap(s): %@%@": "%d trou(s) : %@%@",
+        "%@ contact sheet": "%@ planche",
+
+        // MARK: File actions
+        "AirDrop: unavailable": "AirDrop : indisponible",
+        "AirDrop: these files cannot be sent":
+            "AirDrop : ces fichiers ne peuvent pas être envoyés",
+        "AirDrop opened": "AirDrop ouvert",
+        "AirDrop opened · %d files": "AirDrop ouvert · %d fichiers",
+        "Move here": "Déplacer ici",
+        "Move « %@ » to…": "Déplacer « %@ » vers…",
+        "Move %d files to…": "Déplacer %d fichiers vers…",
+        "Move cancelled": "Déplacement annulé",
+        "Moved → %@/%@": "Déplacé → %@/%@",
+        "Moved → %@ · %d files": "Déplacé → %@ · %d fichiers",
+        "Move failed (%d/%d)": "Déplacement : échec (%d/%d)",
+        "Moved %d, failed %d": "Déplacé %d, échoué %d",
+        "Terminal: not found": "Terminal : introuvable",
+        "Terminal failed": "Terminal : échec",
+        "Terminal → %@": "Terminal → %@",
+
+        // MARK: Transcription
+        "Transcription: speech recognition access refused":
+            "Transcription : accès à la reconnaissance vocale refusé",
+        "Transcription: « %@ » is not installed for offline use":
+            "Transcription : « %@ » n'est pas installé pour le hors-ligne",
+        "Transcription: no speech recognised": "Transcription : aucune parole reconnue",
+        "Transcription failed": "Transcription : échec",
+        "Transcribing…": "Transcription…",
+        "Extracting the audio…": "Extraction de l'audio…",
+
+        // MARK: Misc
+        "%@ %d %%": "%@ %d %%",
+    ]
+}
+
+/// The one function the rest of the app calls.
+func L(_ key: String) -> String { Loc.t(key) }
+
+/// Same, with arguments. The French translation must carry the same
+/// placeholders in the same order, which the self-test checks.
+func L(_ key: String, _ arguments: CVarArg...) -> String {
+    String(format: Loc.t(key), arguments: arguments)
+}

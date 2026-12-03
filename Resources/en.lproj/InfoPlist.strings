@@ -1,0 +1,3 @@
+/* The system shows this in its own permission dialog, which no Swift table can
+   reach: it reads the bundle, not the running process. */
+"NSSpeechRecognitionUsageDescription" = "Rosace turns audio into text on your Mac, without sending it anywhere.";

@@ -1,0 +1,608 @@
+# Rosace Mac
+
+Port macOS de [ROSACE](https://artefactlab.studio/fr/rosace/) (ARTEFACT LAB) : un
+convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu tiens
+une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
+
+**v0.10.2** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+archives, transcription hors-ligne, deuxième anneau de réglages, taille de
+sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
+roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
+dossiers surveillés qui convertissent tout seuls — et toute l'interface en
+**français ou en anglais**.
+
+## Lancer
+
+```
+./build.sh
+open dist/Rosace.app
+```
+
+L'app vit dans la barre des menus (pas d'icône dans le Dock).
+
+Au premier lancement, macOS demande l'accès **Accessibilité**. Sans lui, pas de
+roue : c'est ce qui permet d'écouter la souris et les touches à l'échelle de la
+session. Réglages système → Confidentialité et sécurité → Accessibilité → cocher
+Rosace.
+
+> L'autorisation est liée à la signature du binaire. Comme `build.sh` signe en
+> ad-hoc, il faut re-cocher Rosace après chaque rebuild. Remplacer `-` par une
+> identité auto-signée stable dans `build.sh` règle ça.
+
+## Utilisation
+
+⇧ Shift convertit · ⌃ Control outils · ⇧⌃ actions. Changer de touche pendant que
+la roue est ouverte change d'anneau. Relâcher **hors de la roue** annule ; le
+centre rejoue la dernière action (voir plus bas).
+
+**⌥ et ⌘ sont laissés au Finder.** Le tap laisse passer les modificateurs, donc
+le Finder voit les mêmes touches que nous et applique les siennes. Or pendant un
+glisser, ⌥ veut dire « copier » et ⌘ « déplacer d'un volume à l'autre ». Tant
+que Actions était sur ⌥, faire un ZIP laissait en plus une copie du fichier
+derrière. C'est pour ça qu'Actions est passée sur ⇧⌃.
+
+**Le clic de relâchement, lui, est avalé.** Le glisser dessous reste celui du
+Finder. Laisser passer le relâchement termine le dépôt là où le curseur se
+trouve — et sur un même volume, un dépôt Finder **déplace** le fichier, donc
+l'original quittait son dossier. Le tap est donc en `.defaultTap`, il avale le
+`leftMouseUp` tant que la roue est ouverte, et poste Échap pour annuler le
+glisser du Finder. Vérifié à la main : l'original reste en place.
+
+**Au clavier.** La roue s'ouvre à la souris, mais une fois ouverte elle se
+pilote sans bouger le curseur, le bouton toujours enfoncé :
+
+Les flèches sont des **directions à l'écran**, pas des rangs dans une liste :
+la roue se parcourt comme une carte.
+
+| | |
+|---|---|
+| flèches | se déplacer vers ce qui est dans cette direction, en sautant les pétales indisponibles |
+| Espace, ⇥ | ouvrir ou refermer les réglages de la pétale choisie |
+| ⏎ | lancer |
+| ⎋ | annuler, et le glisser repart au Finder |
+
+### Pourquoi une direction et pas un rang
+
+Une flèche se décompose en deux contre la pétale où l'on est : une part **le
+long de l'anneau**, une part **droit vers l'extérieur**. La plus grande gagne,
+et **l'extérieur gagne les égalités**.
+
+Conséquence, et c'était tout le problème : sur la pétale du **bas**, « → » va
+vers la pétale qui est à droite *à l'écran*. L'ancien mappage allait à l'index
+suivant, c'est-à-dire vers la gauche. Pareil sur les côtés : sur la pétale de
+**droite**, ce sont « ↑ » et « ↓ » qui longent l'anneau, et « → » qui sort vers
+les réglages.
+
+L'égalité n'est pas un détail. Sur une roue de 8 pétales, une pétale en
+diagonale voit ses quatre flèches à 45° : les deux parts sont égales. Faire
+gagner la rotation rendait les réglages **inatteignables à la flèche** sur ces
+pétales — c'est le bug qu'on a trouvé en s'en servant, sur PDF, HEIC et AVIF.
+L'extérieur gagne, donc deux flèches ouvrent les réglages et les deux autres
+suffisent à tourner dans les deux sens.
+
+(Le `>=` tout nu ne suffisait pas : sur la diagonale, `cos(π/4)` et `sin(π/4)`
+diffèrent d'un ulp, et la flèche repartait tourner. Il y a une tolérance.)
+
+### Et pour en ressortir
+
+Une fois la bande dépliée, « plus loin dehors » ne mène nulle part. Donc la
+règle s'inverse : **la flèche qui pointe le plus vers le centre** referme la
+bande, les autres la défilent.
+
+« Le plus vers le centre », et pas « vers le centre plutôt que le long » :
+une tuile de la bande ne tombe presque jamais sur un axe. Sur la tuile de
+gauche de la pétale du haut, aucune flèche n'était assez rentrante, et on
+restait coincé dans la bande — deuxième endroit où le même défaut mordait.
+Maintenant, d'où qu'on soit dans la bande, une flèche ramène à l'anneau.
+
+**Espace** marche partout, et reste le plus court quand on ne veut pas réfléchir
+à l'orientation.
+
+Une limite assumée : depuis une pétale en diagonale, aucune flèche ne descend
+sur le **cœur** — les deux flèches rentrantes y sont à égalité avec la rotation,
+et la rotation garde la priorité pour ne pas perdre un sens de parcours. Le cœur
+reste joignable depuis les quatre pétales d'axe, et à la souris.
+
+Vers l'intérieur, on tombe sur le cœur quand il y a une dernière action à
+rejouer ; depuis le cœur, une flèche ressort vers la pétale qui pointe le plus
+dans cette direction.
+
+Ce qui est surligné est ce qui se lance : il n'y a pas une sélection pour la
+souris et une autre pour le clavier. Rebouger la souris reprend la main, parce
+que le pointeur a toujours raison.
+
+Les touches ne sont avalées que pendant que la roue est ouverte. Ailleurs,
+Rosace ne touche pas au clavier.
+
+**Deuxième anneau.** Laisser le curseur sur une pétale ~0,35 s ouvre ses réglages
+en arc au-dessus d'elle : qualité, largeur, débit, images par seconde. Un petit
+point sur la pétale indique qu'elle en a. Relâcher sur un réglage l'applique ;
+relâcher sur la pétale garde son défaut. Aucune boîte de dialogue.
+
+**Taille annoncée.** Chaque pétale affiche ce qu'elle va produire, et le centre
+rappelle la taille de la source. Les réglages du deuxième anneau ont la leur
+aussi. Les chiffres arrivent en arrière-plan, au fil du calcul.
+
+Le signe devant le chiffre dit ce qu'il vaut :
+
+| | |
+|---|---|
+| `1,2 Mo` | la taille exacte, à l'octet |
+| `≈ 1,2 Mo` | un modèle ou l'estimation d'un framework |
+| `≤ 1,2 Mo` | un plafond |
+| *(rien)* | impossible à savoir sans faire le travail |
+
+Pour les **images**, le chiffre est exact : ImageIO encode en mémoire et produit
+exactement les octets qu'il écrirait sur disque (vérifié à l'octet, y compris sur
+17,7 Mpx). Rien n'est extrapolé — une première version estimait les grandes
+images depuis un proxy de 2048 px et se trompait de 88 %, parce que les octets
+JPEG ne suivent pas le nombre de pixels. À la place, un budget de 1 s par pétale :
+au-delà, Rosace n'affiche rien plutôt que de deviner. En pratique seul l'AVIF
+dépasse ce budget (86 ms/Mpx mesurés, ~20× les autres formats) ; choisir une
+largeur dans le deuxième anneau le fait rentrer dedans.
+
+Pour la **vidéo**, `estimateOutputFileLength` d'AVFoundation donne le budget du
+preset, pas une prédiction : sur un plan simple le fichier réel sort très en
+dessous (39× mesuré sur une animation synthétique). C'est donc affiché comme un
+plafond, jamais comme une approximation.
+
+Pour les **séquences**, c'est la première image encodée pour de vrai, multipliée
+par le nombre d'images. Les films issus d'une séquence n'affichent rien : aucun
+modèle honnête.
+
+La roue s'adapte au fichier glissé :
+
+| | ⇧ Convertir | ⌃ Outils |
+|---|---|---|
+| **Image** | JPG, PNG, HEIC, AVIF, TIFF (+ PSD), PDF, WEBP\* | compresser, 2048 px, 1080 px, nettoyer EXIF/GPS, **icône** |
+| **RAW** | JPG q 95, HEIC q 90, PNG, TIFF, 2048 px, nettoyer EXIF/GPS | les mêmes que l'image |
+| **Vidéo** | MP4, HEVC, ProRes 422, ProRes 4444, AV1\*, WEBM\* | 1080p, < 25 Mo, sans audio, image fixe, audio seul, **GIF**, **texte**, **sous-titres SRT** |
+| **Audio** | MP3\*, WAV, AIFF, M4A, FLAC\*, OPUS\* | **texte**, **sous-titres SRT**, -14 LUFS\*, mono\*, fondus\*, denoise\* |
+| **Séquence** | MP4 Rec.709, ProRes 4444, ProRes 422 HQ, PNG 16, TIFF 16, DNxHR\* | vérifier les trous, planche contact, MP4 1080p, 1re image, **GIF** |
+| **Document** | PDF, DOCX, RTF, HTML, TXT | PDF A4, PDF Letter, PDF A5, TXT |
+| **PDF** | JPG, PNG, TIFF, TXT | compresser, fusionner, 1re page, TXT |
+| **Archive** | extraire, lister | extraire, lister |
+
+⇧⌃ Actions, pour tout type : copier le chemin, copier le fichier, ZIP, AirDrop,
+déplacer vers…, étagère, Terminal ici, révéler dans le Finder.
+
+\* nécessite ffmpeg. Sans lui, la pétale est grisée — le reste marche.
+
+L'original n'est jamais modifié. Le résultat est écrit à côté, ou dans
+~/Downloads si le dossier n'est pas accessible en écriture, sans jamais écraser
+un fichier existant (`nom (1).jpg`).
+
+### Le cœur rejoue la dernière action
+
+Relâcher au centre de la roue refait ce que tu as fait la dernière fois, sur le
+fichier que tu tiens. Le cœur affiche ce qu'il va rejouer (`↻ JPG q 90`). Pour
+annuler, relâche **hors de la roue**.
+
+Tant qu'il n'y a rien à rejouer, le cœur reste inerte et relâcher au centre
+ferme simplement la roue — comme avant.
+
+L'enregistrement ne garde pas l'action elle-même mais sa place : anneau, type de
+fichier, position de la pétale, réglage, et l'étiquette qu'on a vue. Si les
+anneaux changent de forme d'une version à l'autre, l'étiquette ne correspond
+plus et l'enregistrement est écarté au lieu de tirer la mauvaise pétale. Et une
+pétale JPG ne se propose pas sur une vidéo : la répétition ne s'offre que pour
+le type de fichier pour lequel elle a été enregistrée.
+
+### Les originaux
+
+Dans le menu **Originaux** : garder l'original, le mettre à la corbeille, ou
+demander à chaque conversion. Jamais une suppression définitive —
+`FileManager.trashItem`, jamais `removeItem`. Et seulement quand la conversion a
+entièrement réussi, et seulement pour une pétale qui remplace vraiment sa source :
+« image fixe » garde la vidéo, « planche contact » garde la séquence, « 1re page »
+garde le PDF.
+
+### Séquences
+
+Glisser **une seule image** d'une séquence suffit : Rosace retrouve ses voisines
+(même préfixe, même padding, même extension) et traite le plan entier. Glisser
+plusieurs images prend exactement celles-là. Glisser un dossier prend la plus
+grosse séquence qu'il contient.
+
+« Vérifier les trous » annonce la longueur, la plage et les images manquantes
+sans rien écrire. Utile avant un rendu : ffmpeg, lui, s'arrête au premier trou.
+
+## Apparence
+
+Menu de la barre → **Apparence**. Le choix est retenu entre deux lancements.
+
+| | |
+|---|---|
+| **Nuit** | verre presque noir, un seul accent. Se comporte comme un menu système. |
+| **Vitrail** | six verres de couleur tenus par un plombage noir de 3 px. |
+| **Spectre** | une teinte par format, toujours la même, sur un demi-tour de roue chromatique. |
+| **Angles droits** | les quatre coins du quartier à vif. |
+| **Angles arrondis** | les quatre coins adoucis à 14 pt. |
+
+### Des quartiers, mais à bords parallèles
+
+Un pétale est un quartier de camembert — un secteur d'anneau. Avant, chaque côté était
+rogné d'un **angle** fixe (0,012 rad) : le côté restait donc un rayon partant du centre,
+et le couloir entre deux pétales passait de **1,5 pt** au moyeu à **4,3 pt** à la pointe.
+Il triplait.
+
+Maintenant chaque côté est décalé d'une **distance** fixe de 4,5 pt, perpendiculairement
+à sa frontière. Les deux bords qui se font face appartiennent à deux droites parallèles
+distantes de 9 pt, donc le couloir fait **9 pt à tout rayon**. Le pétale reste un
+quartier : il s'élargit vers l'extérieur et garde son arc.
+
+La bascule tient en une ligne : le rognage angulaire vaut `asin(4,5 / r)` au lieu d'une
+constante — 4,2° au moyeu, 1,4° à la pointe. C'est cet écart qui redresse les bords.
+
+Le hit test reste **angulaire sur toute la tranche** : le couloir n'est pas une zone
+morte, et un pétale dessiné plus étroit que sa tranche n'est pas plus dur à viser.
+Deux autotests le vérifient, plus un qui mesure que le couloir fait bien la même
+largeur au moyeu et à la pointe — c'est exactement ce que l'ancienne version ratait.
+
+Géométrie inchangée par ailleurs : moyeu 62 pt, pétale jusqu'à 178 pt, réglages de
+192 à 252 pt, panneau 560 pt. Coins à 0 pt (droits) ou 14 pt (arrondis), 9 pt pour les
+tuiles de réglages.
+
+### L'éclosion, en trois temps
+
+Durée totale 460 ms, 260 ms quand on change d'anneau en cours de glisser.
+
+| | |
+|---|---|
+| **Le cœur** | 0 → 100 ms. Le moyeu grandit depuis rien avec un léger dépassement (`easeOutBack`). |
+| **Les pétales** | 75 → 440 ms. Chaque quartier pousse vers l'extérieur, s'ouvre de 55 % à son angle plein et se redresse de 7°. 25 ms de décalage entre voisins, sens horaire depuis le haut. |
+| **Les étiquettes** | 195 → 460 ms. Nom, réglage et taille estimée, 120 ms après que leur pétale s'est posé. |
+
+Animé à la main par un `Timer` à 60 Hz qui pousse une seule valeur de progression dans
+la vue, pas par Core Animation : la roue est une vue dessinée d'un bloc, et l'animation
+doit continuer à tourner alors qu'une autre app possède le glisser.
+
+## PDF
+
+Tout en natif : CoreGraphics écrit les pages, PDFKit les relit, et le système de texte
+d'AppKit lit Word, RTF, ODT, HTML et texte brut. Aucun binaire externe, Word pas requis.
+
+| | |
+|---|---|
+| **Photo → PDF** | toute la sélection dans un seul PDF, une page par image. A4, Letter, A5 ou pixels. Sur un papier nommé, la page suit l'orientation de l'image. |
+| **Word → PDF** | `.docx`, `.doc`, `.rtf`, `.odt`, `.html`, `.txt`. Pagination par `NSLayoutManager`, marges de 54 pt. |
+| **Document → DOCX / RTF / HTML / TXT** | par les writers d'AppKit. Chaque pétale est grisé si ce build d'AppKit ne sait pas écrire le format. |
+| **PDF → JPG / PNG / TIFF** | une image par page, 72 / 150 / 300 dpi. |
+| **Compresser un PDF** | rastérisation à un dpi donné puis ré-encapsulation en pages JPEG. Brutal, mais c'est la seule chose qui allège vraiment un PDF plein de scans. |
+| **Fusionner** | plusieurs PDF en un. |
+| **Couche texte** | le texte du PDF en `.txt`. Dit explicitement « ce PDF est une image » quand il n'y a pas de couche texte, au lieu d'écrire un fichier vide. |
+
+La taille estimée est **exacte** pour photo → PDF : le PDF est construit en mémoire
+avec un `CGDataConsumer`, donc le chiffre affiché est le fichier (écart mesuré 0,0 %).
+Pour Word → PDF et les opérations sur PDF, rien n'est affiché : il faudrait faire tout
+le rendu pour savoir.
+
+**Limite à connaître** : Word → PDF, c'est la lecture du fichier par AppKit, pas celle
+de Word. Le texte, les styles et les tableaux simples passent ; les objets flottants et
+les mises en page exotiques, non.
+
+## L'étagère
+
+Un glisser doit se faire d'un seul geste : la destination doit être à l'écran
+avant de commencer. Si elle est derrière une autre fenêtre, dans un autre
+bureau, ou pas encore ouverte, c'est bloqué.
+
+L'étagère coupe le geste en deux. Tu déposes, tu vas chercher la destination
+tranquillement, tu reprends.
+
+| | |
+|---|---|
+| **Déposer** | la pétale « Étagère » (⇧⌃), ou glisser directement dans le panneau. |
+| **Reprendre** | glisser une ligne hors du panneau. Elle ne fournit que l'URL du fichier : copier, déplacer ou ouvrir reste la décision de celui qui reçoit, exactement comme un glisser depuis le Finder. |
+| **Persistance** | des chemins, pas des bookmarks. Un fichier déplacé derrière notre dos doit disparaître de l'étagère, pas être suivi ailleurs. Une ligne dont le fichier n'existe plus n'est pas affichée. |
+| **Le panneau** | flottant, non activant, mais ordinaire : il doit accepter les clics, démarrer ses propres glissers et recevoir des dépôts — contrairement à la roue, qui ignore la souris exprès. |
+| **L'ouvrir** | menu de la barre → *Étagère*. L'entrée porte le compte (« Étagère — 2 fichier(s) »), ce qui suffit à savoir que la pétale a marché. |
+| **L'ouvrir au dépôt** | réglage, **éteint par défaut** : une fenêtre qui apparaît toute seule à la fin d'un geste gêne plus souvent qu'elle n'aide. Allumé, le panneau se montre dès que la pétale « Étagère » gare un fichier. |
+
+## Recettes et dossiers surveillés
+
+Une **recette** est une pétale nommée et gardée. Un **dossier surveillé** est un
+dossier à qui on a collé une recette : tout ce qui y tombe est converti.
+
+Une recette s'enregistre depuis le menu, à partir de la dernière action faite
+dans la roue. Elle est stockée comme l'est la dernière action — par sa place
+dans un anneau plus l'étiquette vue à l'écran — pour la même raison : si les
+anneaux changent de forme d'une version à l'autre, l'étiquette ne correspond
+plus et la recette est marquée périmée au lieu de tirer la mauvaise pétale.
+
+| | |
+|---|---|
+| **FSEvents** | pas un minuteur. C'est ce que le système fait déjà tourner pour Spotlight, ça survit à la veille, et ça dit quels chemins ont changé au lieu de nous faire parcourir le dossier. Démarré à `kFSEventStreamEventIdSinceNow` : rejouer l'historique du dossier à chaque lancement reconvertirait tout. |
+| **La boucle, évitée** | les résultats vont dans un sous-dossier `Converti/`, exclu de la surveillance. Convertir sur place déposerait un fichier dans le dossier surveillé, ce qui réveillerait la surveillance, qui le convertirait, sans fin. C'est la seule raison d'être de ce sous-dossier. |
+| **Fichier encore en écriture** | on attend que la taille arrête de bouger (jusqu'à 8 s). Un fichier en cours de copie a une taille qui change, et le convertir à moitié écrit donne du déchet. |
+| **Traité une fois** | empreinte chemin + taille + date de modification, **liens symboliques résolus** : FSEvents annonce `/private/var/…` là où le même dossier est aussi joignable en `/var/…`, et les deux écritures compteraient sinon pour deux fichiers différents. Modifie le fichier et il compte comme neuf, ce qui est le comportement voulu. Marqué **avant** la conversion, pas après : une pétale qui échoue ne doit pas être retentée à chaque événement pour l'éternité. |
+| **Un à la fois** | convertir quatre fichiers en parallèle sur un portable est plus lent que les faire à la suite, et la carte de progression ne peut dire qu'une chose. |
+| **L'original** | reste dans le dossier surveillé. La règle « Originaux » du menu ne s'applique pas ici. |
+| **Sortie redirigée** | `Converter.destinationOverride` est un `@TaskLocal`, pas une propriété stockée : deux conversions simultanées ne peuvent pas lire la destination l'une de l'autre. |
+
+## Deux langues
+
+L'interface est en français ou en anglais. **Menu de barre → Langue** : *Suivre
+le système*, *Français*, *English*. Par défaut Rosace suit le système : une
+langue système qui commence par `fr` donne le français, tout le reste l'anglais.
+
+Le choix est appliqué tout de suite. Les titres du menu ont été résolus au
+moment où le menu a été construit, donc changer de langue reconstruit le menu
+entier plutôt que de le parcourir ; le panneau de l'étagère est réétiqueté de la
+même façon.
+
+### Pourquoi une table Swift et pas des `.strings`
+
+Rosace n'a pas de projet Xcode : le bundle est assemblé à la main par
+`build.sh`. Deux conséquences.
+
+| | |
+|---|---|
+| **`--selftest` n'a pas de bundle** | il tourne sur l'exécutable nu, où `Bundle.main.localizedString` rendrait la clé telle quelle. Le français ne serait donc jamais testé. Une table compilée dans le binaire se comporte pareil dans le bundle et en dehors. |
+| **Les clés sont le texte anglais** | une clé oubliée retombe sur de l'anglais lisible, pas sur un identifiant visible à l'écran. |
+| **Mais le système, lui, lit le bundle** | les alertes d'autorisation sont dessinées par macOS depuis `Info.plist`, hors de portée d'une table Swift. Ces quelques chaînes-là ont donc de vrais `.lproj` : `Resources/en.lproj/InfoPlist.strings` et `fr.lproj`, copiés par `build.sh`. |
+
+`./tools/check-strings.sh` compare les clés `L("…")` des sources à la table :
+toute clé manquante ou inutilisée fait sortir le script en erreur. 191 clés
+aujourd'hui, 0 manquante, 0 inutilisée.
+
+Le `--selftest` reste en français : c'est de la sortie de développement, pas de
+l'interface.
+
+### Le dossier de sortie, qui change de nom
+
+`Converti/` devient `Converted/` en anglais. Du coup la surveillance ignore
+**les deux** noms, pas seulement celui de la langue en cours : sinon, quelqu'un
+qui change de langue verrait l'ancien dossier traité comme une nouvelle arrivée,
+et la boucle que ce sous-dossier existe précisément pour éviter reviendrait.
+
+## Transcription, en local
+
+Audio ou vidéo → `.txt` ou `.srt`. Par le framework `Speech` d'Apple, avec
+`requiresOnDeviceRecognition` **toujours** activé, jamais relâché.
+
+C'est le point important : sans ce réglage, `Speech` a le droit d'envoyer l'audio
+aux serveurs d'Apple. Un convertisseur qui marche hors-ligne ne doit pas se
+mettre à téléverser les fichiers de l'utilisateur parce qu'un pack de langue
+manque. Quand une langue n'est pas disponible hors-ligne, la pétale le dit et
+n'écrit rien — elle ne se rabat pas sur le réseau.
+
+| | |
+|---|---|
+| **Langue** | celle du système par défaut. `français` et `english` en réglages. 62 langues reconnues sur cette machine, `fr-FR` et `en-US` vérifiées disponibles hors-ligne. |
+| **Vidéo** | l'audio est exporté à part d'abord. Donner le film directement à `Speech` marche selon le conteneur et échoue en silence sinon. |
+| **SRT** | les segments portent chacun un horodatage et une durée. Les cues sont groupées, coupées à une fin de phrase quand il y en a une, sinon à 5,5 s ou 84 caractères. Timecode `HH:MM:SS,mmm` — virgule, pas point. |
+| **Autorisation** | demandée au premier usage (`NSSpeechRecognitionUsageDescription`). Tant qu'elle n'est pas accordée, l'auto-test saute la partie réelle au lieu de bloquer sur une boîte de dialogue. |
+| **Garde-fou** | 10 minutes par fichier. Une tâche de reconnaissance bloquée n'a ni erreur ni fin, et condamnerait la pétale. |
+
+## RAW, icônes, GIF, archives
+
+| | |
+|---|---|
+| **RAW** | macOS lit 29 formats raw. La détection passe avant `public.image`, parce que tout type raw s'y conforme aussi. Le développement est celui de macOS : on ré-encode ce qu'ImageIO rend. Les qualités sont un cran au-dessus de celles de l'image, le raw étant le négatif — c'est le seul encodage qu'il aura. **Non testé de bout en bout : aucun fichier raw sur cette machine.** |
+| **Icône** | `.icns` par `iconutil`, les dix faces de 16 à 1024 px, @2x comprises. Le writer `.icns` d'ImageIO laisse tomber 64 et 1024 sans rien dire (mesuré) : il ne sert que de secours, et les tests disent lequel des deux a tourné. `.ico` par ImageIO, six tailles de 16 à 256. Une image non carrée est centrée sur de la transparence, pas déformée. |
+| **GIF animé** | écrit par ImageIO, donc sans rien à installer. Depuis une vidéo (`AVAssetImageGenerator`), depuis une séquence EXR, ou depuis plusieurs images glissées ensemble. Plafonné à 300 images ; une séquence plus longue est échantillonnée, pas tronquée. Les délais GIF sont en centièmes de seconde, donc 12 i/s devient 0,08 s. ffmpeg construit une meilleure palette et reste proposé en réglage quand il est là. |
+| **PSD** | en réglage de la pétale TIFF. ImageIO sait l'écrire ; une couche, pas un montage. |
+| **AirDrop / Déplacer / Terminal** | `NSSharingService(named: .sendViaAirDrop)`, un `NSOpenPanel` de dossier puis `moveItem` (qui copie-puis-délie tout seul d'un volume à l'autre), et `Terminal.app` — pas iTerm : il n'y a pas de « terminal par défaut » à demander au système. Les trois activent l'app, parce qu'une feuille de partage et un sélecteur de fichier veulent une app au premier plan, et que Rosace n'a normalement aucune fenêtre. Le message dit « AirDrop ouvert », pas « envoyé » : ce qui part ensuite est entre l'utilisateur et l'autre machine. |
+| **Archives** | `.zip` par `ditto` (il garde les forks), `.tar` / `.tgz` / `.tbz` / `.txz` / `.tar.gz` par `tar`. Un `.gz` seul n'est pas une archive et n'est pas proposé. L'extraction crée un dossier à côté, jamais par-dessus : deux extractions de suite donnent `nom` puis `nom (1)`. « Lister » copie la liste dans le presse-papier, parce qu'une carte de résultat ne peut pas la contenir. |
+
+## Choix techniques
+
+**Les frameworks système d'abord, ffmpeg en appoint.** macOS écrit nativement
+JPEG, PNG, TIFF, HEIC, AVIF **et EXR** (ImageIO), encode H.264, HEVC et toutes
+les variantes ProRes via VideoToolbox, et écrit WAV, AIFF et AAC (CoreAudio).
+Donc pas de dépendance pour les chemins courants, pas de binaire GPL à embarquer
+et à signer, et la conversion HDR→SDR est gratuite.
+
+ffmpeg ne sert que pour ce que le système ne sait pas faire : WEBP, AV1, WEBM,
+GIF, MP3, FLAC, OPUS, DNxHR, les filtres audio — **et tout le DPX**. Vérifié sur
+cette machine : ImageIO ne déclare aucun type DPX, pas même un UTType. L'EXR,
+lui, passe en natif (`com.ilm.openexr-image`, lecture et écriture).
+
+Cherché dans `Contents/Resources/ffmpeg` du bundle, puis `/opt/homebrew/bin`,
+`/usr/local/bin`, `/opt/local/bin`. Pour l'embarquer : poser un binaire dans
+`vendor/ffmpeg`, `build.sh` le copie.
+
+**Le drag.** Windows offre un hook que macOS n'a pas. On combine deux choses :
+un `CGEventTap` de session pour la souris et les modificateurs, et le presse-papier
+de glisser (`NSPasteboard(name: .drag)`), lisible *pendant* le glisser. La roue
+n'a donc pas besoin d'être une cible de dépôt : elle ignore la souris, ne prend
+jamais le focus, et toutes les positions viennent du tap.
+
+**GPU.** NVENC n'existe pas sur Mac ; VideoToolbox le remplace et fait le travail
+en matériel sur Apple Silicon. AV1 en encodage matériel seulement sur M3 et au-delà,
+d'où le passage par ffmpeg (libsvtav1, logiciel).
+
+**Débit AAC.** `AVAudioFile` ignore `AVEncoderBitRateKey` et encode l'AAC en VBR
+qualité : sur du matériau dense il dépassait du double le débit demandé. Le chemin
+M4A passe donc par un couple `AVAssetReader`/`AVAssetWriter`, qui l'honore
+vraiment (281 kbps mesurés pour 256k demandés). Une pétale « 256k » tient sa
+promesse.
+
+**Profondeur.** Les EXR arrivent en float 32 bits. ProRes 4444 passe par des
+pixel buffers `64RGBALE` (16 bits par canal) avec repli automatique en 8 bits si
+l'encodeur refuse ; le message de fin dit lequel a servi. Les sorties PNG/TIFF
+sont redessinées à la profondeur annoncée, dans les deux sens.
+
+**« < 25 Mo »** s'appuie sur `fileLengthLimit` d'AVAssetExportSession plutôt que
+sur un calcul de bitrate maison.
+
+## Tests
+
+```
+./build.sh && dist/Rosace.app/Contents/MacOS/Rosace --selftest /tmp/rosace-test
+```
+
+Onze phases, sortie 0 si tout passe :
+
+1. **Géométrie de la roue** — hit test angulaire à froid, sans fenêtre : pétale du
+   haut, sens horaire, centre = annulation quand il n'y a rien à rejouer, et
+   l'anneau de réglages (ouvert,
+   fermé, sur une autre pétale). Visé sur les métriques vivantes de la vue, pas
+   sur des rayons écrits en dur, pour que la roue reste réglable sans réécrire
+   ses tests. Vérifie aussi les invariants du découpage : le couloir mesure la
+   même largeur au moyeu et à la pointe (9,00 pt des deux côtés), y compris dans
+   la bande des réglages, et l'éclosion ne déplace jamais la cible sous la souris.
+2. **Matrice de pétales** — fixtures fabriquées sur place (PNG en dégradé, 2 s de
+   sine + bruit, clip H.264 720p muxé avec son, séquence EXR de 12 images avec un
+   trou volontaire en 1005, un document multi-pages dans chaque format que ce
+   build d'AppKit sait écrire — `.txt`, `.rtf` et un vrai `.docx` —, et deux PDF
+   avec couche texte), puis chaque pétale **et chaque option** tirée dessus.
+   L'anneau PDF reçoit les deux fichiers d'un coup, parce que « Fusionner » en
+   exige deux.
+3. **Vérifications de sortie** — une pétale seule dans un dossier vide, puis on
+   mesure : la qualité JPG change bien la taille, l'option 720 px donne bien
+   720 px, le débit AAC change bien le fichier, et PNG 16 / PNG 8 sortent bien à
+   la profondeur annoncée.
+4. **PDF** — on relit le résultat au lieu de constater qu'un fichier est sorti :
+   une page par image, format de page A4 à 1,5 pt près, page aux pixels de
+   l'image en mode « pixels », un document de 60 paragraphes qui pagine sur 3
+   pages et dont le texte est retrouvable dans le PDF produit, 72 dpi plus léger
+   que 300 dpi à nombre de pages égal, les pages qui s'additionnent à la fusion,
+   et un PDF sans texte qui refuse l'extraction au lieu d'écrire un fichier vide.
+5. **Justesse des estimations** — pour chaque cas, on lance l'estimation *et* la
+   conversion réelle sur le même fichier, et on compare. « exact » doit tomber à
+   l'octet, « ≈ » dans sa tolérance, « ≤ » ne doit jamais passer sous le fichier
+   réel. Inclut une image de 17,7 Mpx, pour vérifier que les formats abordables
+   restent exacts et que celui qui dépasse le budget n'annonce rien.
+
+6. **Icônes, PSD, GIF, archives, répétition** — on relit chaque sortie : le
+   nombre de faces et la plus grande taille de l'`.icns`, les six tailles de
+   l'`.ico`, le PSD relu par ImageIO à la largeur de la source, le GIF et ses
+   quatre images avec un délai de 0,10 s et une boucle infinie, l'archive listée
+   puis extraite avec contenu intact et sans recouvrement à la deuxième
+   extraction, le routage RAW sur `.cr2` et `.arw`, la répétition qui se retrouve,
+   s'écarte quand son étiquette a vieilli ou que son index sort de l'anneau, ne
+   s'offre pas sur un autre type de fichier — et le cœur qui répond `.hub` quand
+   il y a quelque chose à rejouer, `.none` sinon.
+7. **Clavier** — le mapping lu depuis de vrais `CGEvent`, donc par code de
+   touche et pas par caractère : les quatre flèches, Espace, ⇥, ⏎ et celui du
+   pavé numérique, ⎋, et une lettre qui ne doit **rien** faire ni être avalée.
+   Plus le marquage de l'Échap que Rosace poste elle-même : sans lui il se
+   lirait comme une annulation de l'utilisateur et la roue se fermerait à
+   chaque lancement. Puis la **règle de déplacement** elle-même, visée sur les
+   angles de la vue et pas sur des degrés écrits à la main : sur une roue de 8
+   pétales, les quatre flèches depuis la pétale du haut, du bas, de droite et de
+   gauche, soit seize cas, plus les quatre depuis une pétale en diagonale. Le
+   cas qui a motivé la réécriture est dedans : en bas, « → » doit aller vers la
+   droite de l'écran, là où l'ancien mappage allait à l'index suivant, donc vers
+   la gauche. Et l'invariant qui compte, vérifié sur **chaque** pétale de
+   **chaque** taille d'anneau que la roue peut afficher, de 2 à 12 : d'où qu'on
+   soit, les réglages sont atteignables à la flèche et l'anneau tourne des deux
+   côtés — 77 pétales, 308 appuis. C'est précisément ce que la première version
+   cassait sur les pétales en diagonale. Puis le même invariant **dans** la
+   bande dépliée, où le défaut a mordu une deuxième fois : chaque tuile, de
+   chaque taille de bande de 1 à 5, sur chaque pétale, de chaque taille
+   d'anneau — 1 155 tuiles, 4 620 appuis — doit pouvoir revenir à l'anneau, doit
+   défiler des deux côtés, et aucune flèche ne doit prétendre sortir plus loin.
+8. **Transcription** — le timecode SRT est de l'arithmétique pure, donc vérifié
+   toujours (zéro, 1,5 s, plus d'une heure, un temps négatif). Puis, si
+   l'autorisation est accordée, le bout en bout : une phrase prononcée par
+   `/usr/bin/say` — même texte à chaque exécution, rien à embarquer — reconnue
+   en `.txt`, puis en `.srt` dont on relit la forme (numérotation, ligne
+   `-->`, millisecondes après une virgule et pas un point, cues séparées par une
+   ligne vide), puis la même phrase muxée sur un clip muet pour exercer le
+   chemin vidéo. Sans autorisation, cette partie est **ignorée**, pas réussie.
+9. **Étagère, recettes, dossiers surveillés** — l'étagère : ajout, doublon
+   refusé, fichier inexistant refusé, et un fichier supprimé derrière notre dos
+   qui disparaît de la liste. Les recettes : fabriquée depuis la dernière
+   action, résolue en pétale, écartée quand son étiquette a vieilli ou que son
+   index sort de l'anneau, et supprimer une recette libère bien les dossiers qui
+   s'en servaient. Puis un **vrai** dossier surveillé : on y dépose un fichier,
+   on attend que FSEvents le remarque, et on vérifie que le résultat est arrivé
+   dans `Converti/` et **pas** à côté de la source, que l'original est toujours
+   là, qu'il est marqué traité — et qu'après deux secondes de plus rien de
+   nouveau n'est apparu, c'est-à-dire que le résultat n'est pas reconverti en
+   boucle. Tout ce que cette phase touche dans les préférences est sauvegardé
+   et remis en place.
+10. **Les deux langues** — les 191 traductions, une par une, pas un
+   échantillon : chaque valeur française porte les mêmes `%@` et `%d`, dans le
+   même ordre, que sa clé (une inversion est un crash dans `String(format:)`,
+   pas un défaut cosmétique) ; aucune n'est vide ; aucune n'est restée identique
+   à l'anglais, sauf celles qui le sont exprès (`remux`, `Mono`, `1 s`,
+   `archive`…) et qui sont listées nommément, pour qu'un oubli ne puisse pas se
+   cacher parmi elles. Puis la résolution : « suivre le système » tombe bien sur
+   une vraie langue, les deux choix explicites tiennent, une clé absente retombe
+   sur l'anglais, les arguments se placent. Puis **toutes** les pétales de
+   chaque anneau pour chacun des 9 types de média, dans les deux langues. Enfin
+   les surfaces qui lisent une valeur stockée plutôt qu'un littéral — noms de
+   thèmes, langues, politique des originaux, angles — et le nom du dossier de
+   sortie, qui doit changer avec la langue *et* rester reconnu sous ses deux
+   orthographes.
+11. **Les originaux** — la corbeille est bien la corbeille : le fichier quitte son
+   dossier, il est toujours là dans la corbeille, son contenu est intact. Plus
+   les pétales qui ne doivent jamais consommer leur source. Et une empreinte
+   SHA-256 de chaque entrée avant et après **chacune** des ~280 pétales tirées :
+   « aucun fichier source modifié ou supprimé » est mesuré, pas affirmé.
+
+Les pétales indisponibles sur la machine sont comptées « ignoré », pas « échec ».
+
+Dernier passage (Apple Silicon, sans ffmpeg) : **354 ok, 0 échec, 87 ignoré**.
+
+Les 87 ignorés, et pourquoi :
+
+| | |
+|---|---|
+| pétales ffmpeg | ffmpeg n'est pas installé |
+| AirDrop, Déplacer, Terminal, Finder | ouvriraient une feuille, un sélecteur ou une app, et attendraient un clic |
+| Texte, Sous-titres | testées à part, sur un fichier parlé — la fixture audio est une sinusoïde, et « aucune parole reconnue » est la bonne réponse, pas un échec |
+| transcription réelle | autorisation de reconnaissance vocale pas encore accordée |
+| Étagère | testée à part, pour ne pas laisser les fixtures sur l'étagère de l'utilisateur |
+| développement RAW | aucun fichier raw sur la machine |
+Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `lpcm`.
+
+## Fichiers
+
+| | |
+|---|---|
+| `Sources/Rosace/main.swift` | point d'entrée, `--selftest` ou app normale |
+| `Sources/Rosace/AppController.swift` | item de barre de menus, permission, câblage |
+| `Sources/Rosace/DragMonitor.swift` | event tap + lecture du presse-papier de glisser |
+| `Sources/Rosace/WheelController.swift` | le `NSPanel` flottant, coordonnées, temporisation du survol |
+| `Sources/Rosace/WheelView.swift` | dessin de la roue, découpage des quartiers, éclosion, hit test |
+| `Sources/Rosace/Strings.swift` | la table de traduction et `L("…")` |
+| `Sources/Rosace/Theme.swift` | Nuit / Vitrail / Spectre, angles droits ou arrondis, persistance |
+| `Sources/Rosace/MediaKind.swift` | image / RAW / vidéo / audio / séquence / document / PDF / archive |
+| `Sources/Rosace/Petals.swift` | les anneaux et leurs options, par type de média |
+| `Sources/Rosace/Converter.swift` | dispatcher async, chemins de sortie, ffmpeg, ZIP |
+| `Sources/Rosace/ImageJobs.swift` | ImageIO |
+| `Sources/Rosace/AVJobs.swift` | AVFoundation / VideoToolbox / CoreAudio |
+| `Sources/Rosace/PDFJobs.swift` | CoreGraphics, PDFKit, système de texte d'AppKit |
+| `Sources/Rosace/IconJobs.swift` | `.icns` par iconutil, `.ico` par ImageIO |
+| `Sources/Rosace/GIFJobs.swift` | GIF animé par ImageIO, depuis vidéo / séquence / images |
+| `Sources/Rosace/Archives.swift` | extraire et lister, par `ditto` et `tar` |
+| `Sources/Rosace/SpeechJobs.swift` | transcription hors-ligne, TXT et SRT |
+| `Sources/Rosace/FileActions.swift` | AirDrop, déplacer vers…, Terminal ici |
+| `Sources/Rosace/Shelf.swift` | l'étagère : stockage, panneau, glisser sortant |
+| `Sources/Rosace/Recipes.swift` | une pétale nommée et gardée |
+| `Sources/Rosace/FolderWatcher.swift` | un flux FSEvents par dossier |
+| `Sources/Rosace/WatchedFolders.swift` | stockage + conversion à l'arrivée |
+| `Sources/Rosace/Settings.swift` | sort de l'original, dernière action rejouable |
+| `Sources/Rosace/FrameSequence.swift` | détection de séquence, padding, trous |
+| `Sources/Rosace/SequenceJobs.swift` | séquence → film, stills, planche contact |
+| `Sources/Rosace/SizeEstimator.swift` | taille attendue, avec son niveau de confiance |
+| `Sources/Rosace/ToastController.swift` | carte de progression / résultat |
+| `Sources/Rosace/SelfTest.swift` | fixtures, matrice, géométrie, vérifications |
+| `Resources/en.lproj`, `fr.lproj` | les seules chaînes que le système lit lui-même |
+| `tools/check-strings.sh` | clés `L("…")` des sources ↔ table de traduction |
+| `tools/make-signing-identity.sh` | le certificat qui fait survivre l'autorisation |
+
+## Pas encore fait
+
+- Fenêtre file d'attente + historique
+- Mode sans glisser (double-tap sur la sélection du Finder)
+- Développement RAW 16 bits (pour l'instant on ré-encode ce que rend ImageIO)
+- SVG : ImageIO ne le lit ni ne l'écrit, il faudrait un autre moteur
+- WEBP en sortie : ImageIO le lit mais ne l'écrit pas, ffmpeg reste nécessaire
+- Outils image de l'original : rogner, dégradé, flèche, lumière, lire le texte,
+  masquer les visages
+- Envoi iPhone (AirDrop plutôt que LocalSend sur Mac ?)
+- Roue configurable, apps où la roue reste fermée
+- Anglais (l'UI est en français en dur)
+- Notarisation, .dmg
+
+## Licence
+
+Code du port : à définir. ROSACE est une app d'ARTEFACT LAB — vérifier l'accord
+avant toute distribution publique. Si ffmpeg finit embarqué, sa licence (GPL selon
+le build) s'applique à la distribution.

@@ -1,0 +1,1962 @@
+import AVFoundation
+import AppKit
+import Speech
+import CryptoKit
+import ImageIO
+import PDFKit
+
+/// `Rosace --selftest [dossier]` builds its own fixtures and fires every petal —
+/// and every petal option — at them, then checks the wheel's geometry.
+/// Nothing here runs in the normal app.
+enum SelfTest {
+
+    private static var failures = 0
+    private static var passes = 0
+    private static var skips = 0
+
+    /// Any input file a petal left different from how it found it. Must stay
+    /// empty: Rosace writes beside the source and never touches it.
+    private static var touchedSources: [String] = []
+
+    static func run(in directory: URL) async -> Int32 {
+        // The test runs under the same bundle id as the app, so it would read
+        // the user's own preferences. Pin the one that could delete fixtures.
+        Settings.isSelfTest = true
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        say("Dossier de test : \(directory.path)")
+
+        guard let image = makeImage(in: directory) else {
+            say("FIXTURE image : ÉCHEC"); return 1
+        }
+        guard let tone = makeTone(in: directory) else {
+            say("FIXTURE audio : ÉCHEC"); return 1
+        }
+        guard let silent = await makeSilentVideo(in: directory),
+              let clip = await mux(video: silent, audio: tone, in: directory) else {
+            say("FIXTURE vidéo : ÉCHEC"); return 1
+        }
+        guard let frame = makeSequence(in: directory) else {
+            say("FIXTURE séquence : ÉCHEC (écriture EXR)"); return 1
+        }
+        // Documents: one per format AppKit can write, so Word -> PDF is tested
+        // against a real .docx rather than against a text file renamed.
+        var documents: [URL] = []
+        for format in [TextOut.txt, .rtf, .docx] where format == .txt
+            || PDFJobs.canWrite(format) {
+            if let url = await MainActor.run(body: { makeDocument(in: directory,
+                                                                 format: format) }) {
+                documents.append(url)
+            }
+        }
+        guard !documents.isEmpty else { say("FIXTURE document : ÉCHEC"); return 1 }
+
+        // Two PDFs that both carry a text layer, so the merge and the text
+        // extraction petals have something real to work on.
+        var pdfs: [URL] = []
+        for (index, source) in documents.prefix(2).enumerated() {
+            let target = directory.appendingPathComponent("fixture-\(index + 1).pdf")
+            if let url = await MainActor.run(body: {
+                PDFJobs.documentToPDF(source, paper: .a4, to: target)
+            }) { pdfs.append(url) }
+        }
+        guard !pdfs.isEmpty else { say("FIXTURE PDF : ÉCHEC"); return 1 }
+
+        say("fixtures : \(image.lastPathComponent), \(tone.lastPathComponent), "
+            + "\(clip.lastPathComponent), \(frame.lastPathComponent), "
+            + documents.map(\.lastPathComponent).joined(separator: ", ")
+            + ", \(pdfs.count) PDF")
+
+        // An archive to unpack: two files with known contents, zipped.
+        let archive = makeArchive(in: directory)
+        if archive == nil { say("FIXTURE archive : ÉCHEC (zip)") }
+
+        say("")
+        say("=== GÉOMÉTRIE DE LA ROUE ===")
+        geometry(in: directory)
+
+        var matrix: [(MediaKind, [URL])] = [(.image, [image]),
+                                            (.video, [clip]),
+                                            (.audio, [tone]),
+                                            (.sequence, [frame])]
+        matrix += documents.map { (MediaKind.document, [$0]) }
+        // The PDF ring gets both files at once: "Fusionner" needs two.
+        matrix.append((.pdf, pdfs))
+        if let archive { matrix.append((.archive, [archive])) }
+
+        for (kind, fixtures) in matrix {
+            say("")
+            say("=== \(kind.label.uppercased()) — "
+                + fixtures.map(\.lastPathComponent).joined(separator: " + ") + " ===")
+            let detected = MediaKind.of(fixtures)
+            check("type détecté = \(kind.label)", detected == kind)
+
+            for ring in [Ring.convert, Ring.tools, Ring.actions] {
+                for petal in ring.petals(for: kind) {
+                    await fire(petal, ring: ring, on: fixtures, option: false)
+                    for option in petal.options {
+                        let variant = Petal(label: "\(petal.label) \(option.label)",
+                                            sub: nil,
+                                            action: option.action,
+                                            enabled: petal.enabled)
+                        await fire(variant, ring: ring, on: fixtures, option: true)
+                    }
+                }
+            }
+        }
+
+        say("")
+        say("=== VÉRIFICATIONS DE SORTIE ===")
+        await verify(image: image, tone: tone, in: directory.appendingPathComponent("checks"))
+
+        say("")
+        say("=== PDF ===")
+        await pdfChecks(image: image, documents: documents,
+                        in: directory.appendingPathComponent("pdf"))
+
+        say("")
+        say("=== JUSTESSE DES ESTIMATIONS ===")
+        await accuracy(image: image, clip: clip, tone: tone,
+                       in: directory.appendingPathComponent("est"))
+
+        say("")
+        say("=== ICÔNES, PSD, GIF, ARCHIVES, RÉPÉTITION ===")
+        await newThings(image: image, archive: archive,
+                        in: directory.appendingPathComponent("nouveau"))
+
+        say("")
+        say("=== CLAVIER DANS LA ROUE ===")
+        keyboardChecks()
+        await navigationChecks()
+
+        say("")
+        say("=== TRANSCRIPTION ===")
+        await speechChecks(in: directory.appendingPathComponent("parole"))
+
+        say("")
+        say("=== ÉTAGÈRE, RECETTES, DOSSIERS SURVEILLÉS ===")
+        await shelfAndFolders(image: image, in: directory.appendingPathComponent("etagere"))
+
+        say("")
+        say("=== MISE À JOUR ===")
+        updateChecks()
+
+        say("")
+        say("=== LES DEUX LANGUES ===")
+        languageChecks()
+
+        say("")
+        say("=== LES ORIGINAUX ===")
+        originalsPolicy(in: directory.appendingPathComponent("corbeille"))
+        if touchedSources.isEmpty {
+            check("aucun fichier source modifié ou supprimé", true)
+        } else {
+            for line in touchedSources { say("  ! \(line)") }
+            check("aucun fichier source modifié ou supprimé", false)
+        }
+
+        say("")
+        say("bilan : \(passes) ok, \(failures) échec, \(skips) ignoré")
+        return failures == 0 ? 0 : 1
+    }
+
+    // MARK: - Checks
+
+    private static func check(_ name: String, _ condition: Bool) {
+        if condition {
+            passes += 1
+            say("  ✓ \(name)")
+        } else {
+            failures += 1
+            say("  ✗ \(name)")
+        }
+    }
+
+    private static func fire(_ petal: Petal, ring: Ring,
+                             on urls: [URL], option: Bool) async {
+        let marker = option ? "  ·" : "  —"
+        let name = "\(ring.title)/\(petal.label)"
+
+        // Anything that puts something in front of the user cannot be fired by
+        // a test: a share sheet, an open panel and a launched Terminal would
+        // all sit there waiting.
+        switch petal.action {
+        case .reveal:
+            skips += 1
+            say("\(marker) \(name) : ignoré (ouvrirait le Finder)")
+            return
+        case .airDrop:
+            skips += 1
+            say("\(marker) \(name) : ignoré (ouvrirait la feuille de partage)")
+            return
+        case .moveTo:
+            skips += 1
+            say("\(marker) \(name) : ignoré (ouvrirait le sélecteur de dossier)")
+            return
+        case .terminal:
+            skips += 1
+            say("\(marker) \(name) : ignoré (lancerait Terminal)")
+            return
+        case .shelve:
+            // Harmless, but it would leave the test fixtures on the user's own
+            // shelf. Checked on its own instead.
+            skips += 1
+            say("\(marker) \(name) : ignoré (testé à part, pour ne pas polluer l'étagère)")
+            return
+        case .transcribe:
+            // The tone fixture is a sine wave: "no speech recognised" is the
+            // right answer, not a failure. Tested on its own, on a file that
+            // actually says something.
+            skips += 1
+            say("\(marker) \(name) : ignoré (testé à part, sur un fichier parlé)")
+            return
+        default:
+            break
+        }
+        guard petal.enabled else {
+            skips += 1
+            say("\(marker) \(name) : ignoré (indisponible sur cette machine)")
+            return
+        }
+
+        // Fingerprint every input before the petal runs, so "it only writes
+        // beside the source" is measured rather than asserted.
+        let before = urls.map { ($0, fingerprint($0)) }
+
+        let started = Date()
+        let outcome = await Converter.execute(petal, on: urls, report: { _ in })
+        let elapsed = String(format: "%.2f s", Date().timeIntervalSince(started))
+
+        for (url, mark) in before where fingerprint(url) != mark {
+            touchedSources.append("\(name) → \(url.lastPathComponent)")
+        }
+
+        if outcome.failed == 0, outcome.done > 0 {
+            passes += 1
+            say("  ✓ \(name) : \(outcome.message) [\(elapsed)]")
+        } else {
+            failures += 1
+            say("  ✗ \(name) : \(outcome.message) [\(elapsed)]")
+        }
+    }
+
+    /// "Trash" has to mean the Trash: the file leaves its folder but stays
+    /// recoverable. Cleans up after itself so the user's Trash is left as found.
+    private static func originalsPolicy(in root: URL) {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let victim = root.appendingPathComponent("rosace-test-original.txt")
+        guard (try? "jetable".write(to: victim, atomically: true, encoding: .utf8)) != nil
+        else {
+            check("fichier de test créé", false)
+            return
+        }
+
+        var landed: NSURL?
+        do {
+            try FileManager.default.trashItem(at: victim, resultingItemURL: &landed)
+        } catch {
+            check("mise à la corbeille", false)
+            return
+        }
+
+        check("l'original quitte son dossier",
+              !FileManager.default.fileExists(atPath: victim.path))
+        if let trashed = landed as URL? {
+            check("il est dans la corbeille, pas détruit",
+                  FileManager.default.fileExists(atPath: trashed.path))
+            check("son contenu est intact",
+                  (try? String(contentsOf: trashed, encoding: .utf8)) == "jetable")
+            try? FileManager.default.removeItem(at: trashed)   // leave no mess
+        } else {
+            check("la corbeille rend l'emplacement du fichier", false)
+        }
+
+        // And the petals that must never consume their source, whatever the
+        // setting: you still want the video after pulling a still out of it.
+        check("« image fixe » ne touche pas la vidéo",
+              PetalAction.avStillFrame.replacesSource == false)
+        check("« planche contact » ne touche pas la séquence",
+              PetalAction.sequenceContactSheet.replacesSource == false)
+        check("« 1re page » ne touche pas le PDF",
+              PetalAction.pdfPages(type: .png, dpi: 150, onlyFirst: true)
+                  .replacesSource == false)
+        check("« copier le chemin » ne touche rien",
+              PetalAction.copyPath.replacesSource == false)
+        check("mais JPG remplace bien sa source",
+              PetalAction.image(type: .jpeg, quality: 0.9, maxWidth: nil,
+                                stripMetadata: false).replacesSource)
+    }
+
+    /// The six features added in this pass. RAW is the exception and is called
+    /// out as untested, because no raw file exists on this machine to try.
+    private static func newThings(image: URL, archive: URL?, in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // --- Icon sets -------------------------------------------------------
+        if IconJobs.canWrite(ico: false) {
+            if let icns = IconJobs.run(image, ico: false) {
+                check("ICNS écrit", FileManager.default.fileExists(atPath: icns.path))
+                // iconutil gives the full set, 1024 included; ImageIO's own
+                // writer stops at 512. Either is correct -- say which ran.
+                let widest = largestWidth(icns)
+                let faces = imageCount(icns)
+                if widest == 1024 {
+                    check("ICNS complet par iconutil : 1024 px, \(faces) faces", faces >= 7)
+                } else {
+                    check("ICNS de secours par ImageIO : 512 px max, "
+                          + "\(IconJobs.icnsFallbackSizes.count) tailles",
+                          widest == 512 && faces == IconJobs.icnsFallbackSizes.count)
+                }
+                try? FileManager.default.removeItem(at: icns)
+            } else {
+                check("ICNS écrit", false)
+            }
+        } else {
+            skips += 1
+            say("  · ICNS : ignoré (ImageIO n'écrit pas com.apple.icns ici)")
+        }
+
+        if IconJobs.canWrite(ico: true) {
+            if let ico = IconJobs.run(image, ico: true) {
+                check("ICO contient \(IconJobs.icoSizes.count) tailles",
+                      imageCount(ico) == IconJobs.icoSizes.count)
+                try? FileManager.default.removeItem(at: ico)
+            } else {
+                check("ICO écrit", false)
+            }
+        } else {
+            skips += 1
+            say("  · ICO : ignoré (ImageIO n'écrit pas com.microsoft.ico ici)")
+        }
+
+        // --- PSD -------------------------------------------------------------
+        if Converter.canWrite(.psd) {
+            if let psd = await alone(.image(type: .psd, quality: 1.0, maxWidth: nil,
+                                            stripMetadata: false),
+                                     on: image, named: "psd", in: root, ext: "psd") {
+                check("PSD relu par ImageIO", imageCount(psd) >= 1)
+                check("PSD garde la largeur de la source",
+                      pixelWidth(psd) == pixelWidth(image))
+            } else {
+                check("PSD écrit", false)
+            }
+        } else {
+            skips += 1
+            say("  · PSD : ignoré (ImageIO n'écrit pas com.adobe.photoshop-image ici)")
+        }
+
+        // --- Animated GIF, written by ImageIO, no ffmpeg ---------------------
+        let frames = root.appendingPathComponent("gif")
+        try? FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+        var stills: [URL] = []
+        for index in 0..<4 {
+            let url = frames.appendingPathComponent("f\(index).png")
+            if let shade = gradient(width: 160, height: 120, bits: 8),
+               write(shade, to: url, type: "public.png") { stills.append(url) }
+        }
+        if stills.count == 4 {
+            let target = frames.appendingPathComponent("out.gif")
+            if let gif = GIFJobs.fromImages(stills, fps: 10, width: 120, to: target) {
+                check("GIF natif écrit (sans ffmpeg)",
+                      FileManager.default.fileExists(atPath: gif.path))
+                check("le GIF a ses 4 images", imageCount(gif) == 4)
+                check("il boucle à l'infini", gifLoopCount(gif) == 0)
+                // 10 i/s asked for, and GIF delays are hundredths of a second.
+                check("le délai vaut 0,10 s", gifDelay(gif).map {
+                    abs($0 - 0.10) < 0.005 } ?? false)
+                check("il est réduit à 120 px", pixelWidth(gif) == 120)
+            } else {
+                check("GIF natif écrit (sans ffmpeg)", false)
+            }
+        } else {
+            check("images de test du GIF", false)
+        }
+
+        // --- Archives --------------------------------------------------------
+        if let archive {
+            check("une archive est bien détectée comme archive",
+                  MediaKind.of(archive) == .archive)
+            check("un .gz seul n'est pas une archive",
+                  !Archives.handles(URL(fileURLWithPath: "/x/photo.gz")))
+            check("mais un .tar.gz en est une",
+                  Archives.handles(URL(fileURLWithPath: "/x/sauvegarde.tar.gz")))
+
+            if let entries = Archives.list(archive) {
+                check("lister donne 2 fichiers", entries.count == 2)
+            } else {
+                check("lister l'archive", false)
+            }
+
+            let into = root.appendingPathComponent("extrait")
+            try? FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
+            if let result = Archives.extract(archive, to: into) {
+                check("extraire sort 2 fichiers", result.count == 2)
+                let one = result.folder.appendingPathComponent("un.txt")
+                check("le contenu extrait est intact",
+                      (try? String(contentsOf: one, encoding: .utf8)) == "premier")
+                // Twice in a row must not overwrite the first unpacking.
+                if let again = Archives.extract(archive, to: into) {
+                    check("extraire deux fois ne recouvre rien",
+                          again.folder.path != result.folder.path)
+                } else {
+                    check("extraire deux fois", false)
+                }
+            } else {
+                check("extraire l'archive", false)
+            }
+        } else {
+            check("fixture archive", false)
+        }
+
+        // --- RAW: routing only. Nothing to develop here. ---------------------
+        check("un .cr2 part vers l'anneau RAW",
+              MediaKind.of(URL(fileURLWithPath: "/x/IMG_0001.cr2")) == .raw)
+        check("un .arw aussi",
+              MediaKind.of(URL(fileURLWithPath: "/x/DSC00001.arw")) == .raw)
+        check("un .jpg reste une image",
+              MediaKind.of(URL(fileURLWithPath: "/x/photo.jpg")) == .image)
+        check("l'anneau RAW a ses pétales", !Ring.convert.petals(for: .raw).isEmpty)
+        skips += 1
+        say("  · RAW développé : NON TESTÉ — aucun fichier raw sur cette machine")
+
+        // --- Repeating the last action ---------------------------------------
+        // This writes to the real preferences, so put back whatever was there.
+        let saved = LastActions.stored
+        defer { LastActions.stored = saved }
+
+        let first = Ring.convert.petals(for: .image)[0]
+        LastActions.stored = LastAction(ring: "convert", kind: "image",
+                                        index: 0, option: nil, label: first.label)
+        check("la dernière action se retrouve",
+              LastActions.petal(for: .image)?.label == first.label)
+        check("elle ne s'offre pas sur un autre type",
+              LastActions.petal(for: .video) == nil)
+
+        LastActions.stored = LastAction(ring: "convert", kind: "image",
+                                        index: 0, option: nil, label: "ÉTIQUETTE PÉRIMÉE")
+        check("un enregistrement périmé est écarté",
+              LastActions.petal(for: .image) == nil)
+
+        LastActions.stored = LastAction(ring: "convert", kind: "image",
+                                        index: 999, option: nil, label: "x")
+        check("un index hors anneau est écarté",
+              LastActions.petal(for: .image) == nil)
+
+        if let option = first.options.first {
+            LastActions.stored = LastAction(ring: "convert", kind: "image",
+                                            index: 0, option: 0,
+                                            label: "\(first.label) \(option.label)")
+            check("un réglage se retrouve aussi",
+                  LastActions.petal(for: .image)?.label == "\(first.label) \(option.label)")
+        }
+
+        // The heart answers only when there is something to repeat. The view
+        // lives on the main actor, so the three hits are taken there.
+        let hits = await MainActor.run { () -> (WheelView.Hit, WheelView.Hit, WheelView.Hit) in
+            let middle = CGPoint(x: WheelView.diameter / 2, y: WheelView.diameter / 2)
+            let view = WheelView(frame: NSRect(x: 0, y: 0, width: WheelView.diameter,
+                                               height: WheelView.diameter))
+            view.petals = Ring.convert.petals(for: .image)
+            view.repeatLabel = nil
+            let inert = view.hit(at: middle)
+            view.repeatLabel = first.label
+            let active = view.hit(at: middle)
+            let outside = view.hit(at: CGPoint(x: WheelView.diameter - 2, y: middle.y))
+            return (inert, active, outside)
+        }
+        check("cœur inerte : relâcher au centre ferme la roue", hits.0 == .none)
+        check("cœur actif : relâcher au centre répète", hits.1 == .hub)
+        check("hors de la roue, c'est toujours une annulation", hits.2 == .none)
+    }
+
+    /// The key mapping, taken from key codes so it works on any layout. Built
+    /// as real CGEvents, which is what the tap will hand it.
+    /// The translation table is the whole of the English pass, so it gets the
+    /// same treatment as the conversions: every entry checked, not spot-checked.
+    private static func languageChecks() {
+        let before = Loc.preference
+        defer { Loc.preference = before }
+
+        // 1. Every French value must carry the same format placeholders, in the
+        //    same order, as its key. A mismatch is a crash in String(format:),
+        //    not a cosmetic bug.
+        func placeholders(_ text: String) -> [String] {
+            var found: [String] = []
+            var rest = Substring(text)
+            while let at = rest.firstIndex(of: "%") {
+                let after = rest.index(after: at)
+                guard after < rest.endIndex else { break }
+                let kind = rest[after]
+                if kind != "%" { found.append("%\(kind)") }
+                rest = rest[rest.index(after: after)...]
+            }
+            return found
+        }
+        var mismatched: [String] = []
+        for (key, value) in Loc.french where placeholders(key) != placeholders(value) {
+            mismatched.append(key)
+        }
+        if mismatched.isEmpty {
+            check("les \(Loc.french.count) traductions gardent les mêmes %@ et %d", true)
+        } else {
+            for key in mismatched.sorted() { say("  ! \(key)") }
+            check("les traductions gardent les mêmes %@ et %d", false)
+        }
+
+        // 2. No empty translation, and none left identical to the English when
+        //    the two languages really differ. Deliberate pass-throughs ("remux",
+        //    "Mono", "1 s") are listed, so a forgotten one cannot hide among them.
+        let sameInBoth: Set<String> = [
+            "audio", "document", "remux", "review", "contact", "compact", "pixels",
+            "1 s", "2 s", "image", "Actions", "ZIP → %@", "%@ → %@ · %d images",
+            "%@ → %d images", "GIF %d images", "%@ %d %%", "GIF %d/%d",
+            "GIF → %@", "GIF → %@ · %d images", "PDF %@ → %@ · %d page(s)",
+            "Terminal → %@", "archive", "OK", "Version %@",
+        ]
+        var suspicious: [String] = []
+        for (key, value) in Loc.french {
+            if value.isEmpty { suspicious.append("vide : \(key)"); continue }
+            if value == key && !sameInBoth.contains(key) {
+                suspicious.append("non traduite : \(key)")
+            }
+        }
+        if suspicious.isEmpty {
+            check("aucune traduction vide ni oubliée", true)
+        } else {
+            for line in suspicious.sorted() { say("  ! \(line)") }
+            check("aucune traduction vide ni oubliée", false)
+        }
+
+        // 3. Resolution. `.system` must land on a real language, and the two
+        //    explicit choices must stick.
+        Loc.preference = .system
+        check("« suivre le système » donne une vraie langue", Loc.resolved != .system)
+        Loc.preference = .en
+        check("l'anglais reste l'anglais", Loc.resolved == .en && L("Convert") == "Convert")
+        Loc.preference = .fr
+        check("le français est servi", Loc.resolved == .fr && L("Convert") == "Convertir")
+        check("une clé absente retombe sur l'anglais", L("Not A Key") == "Not A Key")
+        check("les arguments sont placés",
+              L("Move %d files to…", 3) == "Déplacer 3 fichiers vers…")
+
+        // 4. Every label the user can actually read, in both languages: a petal
+        //    whose label never reached the table would show English in French.
+        var untranslatedLabels: [String] = []
+        for kind in [MediaKind.image, .video, .audio, .sequence, .document,
+                     .pdf, .raw, .archive, .other] {
+            for ring in [Ring.convert, .tools, .actions] {
+                for petal in ring.petals(for: kind) {
+                    Loc.preference = .en
+                    let english = (petal.label, petal.sub)
+                    Loc.preference = .fr
+                    let french = (petal.label, petal.sub)
+                    if english.0.isEmpty || french.0.isEmpty {
+                        untranslatedLabels.append("vide : \(kind.rawValue)/\(ring.id)")
+                    }
+                    _ = english; _ = french
+                }
+            }
+        }
+        if untranslatedLabels.isEmpty {
+            check("toutes les pétales ont un libellé dans les deux langues", true)
+        } else {
+            for line in untranslatedLabels { say("  ! \(line)") }
+            check("toutes les pétales ont un libellé dans les deux langues", false)
+        }
+
+        // 5. The surfaces that read a stored value rather than a literal.
+        Loc.preference = .fr
+        var indirect: [String] = []
+        for theme in Theme.all where theme.label == theme.name {
+            indirect.append("thème : \(theme.name)")
+        }
+        for lang in Lang.allCases where lang.label.isEmpty {
+            indirect.append("langue : \(lang.rawValue)")
+        }
+        for policy in OriginalPolicy.allCases where policy.label.isEmpty {
+            indirect.append("originaux : \(policy.rawValue)")
+        }
+        for style in CornerStyle.allCases where style.label.isEmpty {
+            indirect.append("angles : \(style.rawValue)")
+        }
+        if indirect.isEmpty {
+            check("thèmes, langues, originaux et angles sont traduits", true)
+        } else {
+            for line in indirect { say("  ! \(line)") }
+            check("thèmes, langues, originaux et angles sont traduits", false)
+        }
+
+        // 6. The watched-folder output name is localised, so the watcher has to
+        //    ignore both spellings or a language switch becomes a loop.
+        Loc.preference = .en
+        let englishFolder = convertedFolderName
+        Loc.preference = .fr
+        let frenchFolder = convertedFolderName
+        check("le dossier de sortie est traduit", englishFolder != frenchFolder)
+        check("les deux noms de dossier sont ignorés par la surveillance",
+              convertedFolderNames.contains(englishFolder)
+              && convertedFolderNames.contains(frenchFolder))
+    }
+
+    /// Everything about updating that can be decided without a network: which
+    /// version is newer, and what GitHub's answer actually says. The download
+    /// and the signature gate are not exercised here -- they need a real
+    /// release, and a test that fakes one would be testing the fake.
+    private static func updateChecks() {
+        check("0.11.0 est plus récent que 0.10.2", Updater.isNewer("0.11.0", than: "0.10.2"))
+        check("l'inverse est faux", !Updater.isNewer("0.10.2", than: "0.11.0"))
+        check("la même version n'est pas plus récente",
+              !Updater.isNewer("0.10.2", than: "0.10.2"))
+        // The one a string comparison gets wrong, which is the whole reason
+        // this is not a string comparison.
+        check("0.2.10 est plus récent que 0.2.9", Updater.isNewer("0.2.10", than: "0.2.9"))
+        check("1.0.0 est plus récent que 0.99.99", Updater.isNewer("1.0.0", than: "0.99.99"))
+        check("le « v » du tag est ignoré", Updater.isNewer("v0.11.0", than: "0.10.2"))
+        check("une version plus courte se complète par des zéros",
+              Updater.isNewer("0.11", than: "0.10.9") && !Updater.isNewer("0.10", than: "0.10.0"))
+
+        func json(_ text: String) -> Data { Data(text.utf8) }
+
+        let good = json("""
+            {"tag_name":"v0.11.0","html_url":"https://github.com/x/y/releases/tag/v0.11.0",
+             "draft":false,
+             "assets":[{"name":"notes.txt","browser_download_url":"https://e/notes.txt"},
+                       {"name":"Rosace-0.11.0.zip","browser_download_url":"https://e/R.zip"}]}
+            """)
+        let release = Updater.release(fromJSON: good)
+        check("la release se lit", release?.version == "0.11.0")
+        check("le « v » tombe du numéro de version", release?.version.hasPrefix("v") == false)
+        check("c'est bien le .zip qui est pris, pas le premier venu",
+              release?.download.absoluteString == "https://e/R.zip")
+
+        let draft = json("""
+            {"tag_name":"v0.12.0","html_url":"https://e/t","draft":true,
+             "assets":[{"name":"R.zip","browser_download_url":"https://e/R.zip"}]}
+            """)
+        check("un brouillon est ignoré", Updater.release(fromJSON: draft) == nil)
+
+        let noZip = json("""
+            {"tag_name":"v0.12.0","html_url":"https://e/t","draft":false,
+             "assets":[{"name":"source.tar.gz","browser_download_url":"https://e/s.tgz"}]}
+            """)
+        check("une release sans .zip ne donne rien", Updater.release(fromJSON: noZip) == nil)
+        check("du JSON qui n'en est pas ne donne rien",
+              Updater.release(fromJSON: json("pas du json")) == nil)
+        check("une réponse vide ne donne rien", Updater.release(fromJSON: Data()) == nil)
+
+        // Outside a bundle there is no version to compare, and an app with no
+        // version must never decide that everything is newer than it.
+        check("sans bundle, aucune version installée", Updater.currentVersion == nil)
+
+        // The gate is a literal, not something read from the running app: an
+        // app that had already been replaced must not get to vouch for its own
+        // replacement.
+        check("l'exigence de signature nomme l'identifiant et le certificat",
+              Updater.requirement.contains("dev.local.rosace")
+                  && Updater.requirement.contains("certificate leaf"))
+    }
+
+    private static func keyboardChecks() {
+        func key(_ code: CGKeyCode) -> DragMonitor.Key? {
+            guard let event = CGEvent(keyboardEventSource: nil,
+                                      virtualKey: code, keyDown: true) else { return nil }
+            return DragMonitor.key(for: event)
+        }
+        check("← est une direction, pas un rang", key(123) == .left)
+        check("→ aussi", key(124) == .right)
+        check("↑ aussi", key(126) == .up)
+        check("↓ aussi", key(125) == .down)
+        check("Espace ouvre ou ferme les réglages", key(49) == .options)
+        check("⇥ aussi", key(48) == .options)
+        check("⏎ lance", key(36) == .commit)
+        check("⏎ du pavé numérique aussi", key(76) == .commit)
+        check("⎋ annule", key(53) == .cancel)
+        check("une lettre ne fait rien (et n'est pas avalée)", key(0) == nil)
+
+        // The Escape Rosace posts itself comes back through the tap. Without the
+        // marker it would read as the user cancelling, and the wheel would
+        // close on every commit.
+        guard let ours = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState),
+                                 virtualKey: 53, keyDown: true) else {
+            check("Échap synthétique fabriqué", false)
+            return
+        }
+        check("un Échap non marqué se lit comme une annulation",
+              DragMonitor.key(for: ours) == .cancel
+                  && ours.getIntegerValueField(.eventSourceUserData) == 0)
+        ours.setIntegerValueField(.eventSourceUserData, value: DragMonitor.markerForTests)
+        check("le nôtre porte sa marque",
+              ours.getIntegerValueField(.eventSourceUserData) == DragMonitor.markerForTests)
+    }
+
+    /// The arrows read against the layout, which is the whole point: on the
+    /// bottom petal, "next index" and "to the right on screen" are opposites.
+    /// Aimed at the view's own angles, not at hand-written degrees.
+    private static func navigationChecks() async {
+        typealias Move = WheelController.Move
+        let moves = await MainActor.run { () -> [String: Move?] in
+            let view = WheelView(frame: NSRect(x: 0, y: 0,
+                                               width: WheelView.diameter,
+                                               height: WheelView.diameter))
+            // Eight petals: 0 at the top, then clockwise, so 2 is to the
+            // right, 4 at the bottom, 6 to the left.
+            view.petals = (0..<8).map {
+                Petal(label: "P\($0)", sub: nil, action: .copyPath)
+            }
+            var out: [String: Move?] = [:]
+            @MainActor func record(_ name: String, _ petal: Int, _ key: DragMonitor.Key) {
+                out[name] = WheelController.move(for: key,
+                                                 atAngle: view.angle(ofPetal: petal),
+                                                 inBand: false, in: view)
+            }
+            for (name, petal) in [("haut", 0), ("droite", 2), ("bas", 4), ("gauche", 6)] {
+                record("\(name)←", petal, .left)
+                record("\(name)→", petal, .right)
+                record("\(name)↑", petal, .up)
+                record("\(name)↓", petal, .down)
+            }
+            // A petal on the diagonal: no arrow points straight out of it.
+            record("diag←", 1, .left)
+            record("diag→", 1, .right)
+            record("diag↑", 1, .up)
+            record("diag↓", 1, .down)
+            return out
+        }
+
+        func expect(_ name: String, _ expected: Move, _ label: String) {
+            check(label, moves[name] == expected)
+        }
+
+        // Top petal: the arrows across it run along the ring, the arrows
+        // through it run in and out.
+        expect("haut→", .along(1),  "en haut, → va vers la pétale de droite")
+        expect("haut←", .along(-1), "en haut, ← va vers celle de gauche")
+        expect("haut↑", .outward,   "en haut, ↑ sort vers les réglages")
+        expect("haut↓", .inward,    "en haut, ↓ rentre vers le cœur")
+
+        // The bottom petal is the regression: with the old next/previous
+        // mapping, → moved to the next index, which is to the *left* here.
+        expect("bas→", .along(-1), "en bas, → va bien vers la droite de l'écran")
+        expect("bas←", .along(1),  "en bas, ← va bien vers la gauche")
+        expect("bas↓", .outward,   "en bas, ↓ sort vers les réglages")
+        expect("bas↑", .inward,    "en bas, ↑ rentre vers le cœur")
+
+        // On the sides the roles swap: up and down run along the ring.
+        expect("droite↑", .along(-1), "à droite, ↑ remonte le long de l'anneau")
+        expect("droite↓", .along(1),  "à droite, ↓ descend")
+        expect("droite→", .outward,   "à droite, → sort")
+        expect("droite←", .inward,    "à droite, ← rentre")
+        expect("gauche↑", .along(1),  "à gauche, ↑ remonte aussi")
+        expect("gauche↓", .along(-1), "à gauche, ↓ descend aussi")
+        expect("gauche←", .outward,   "à gauche, ← sort")
+        expect("gauche→", .inward,    "à gauche, → rentre")
+
+        // A petal on the diagonal has every arrow at 45 degrees, so both
+        // components are equal. Ties go outward, and the two arrows left over
+        // still cover both ways round the ring.
+        expect("diag↑", .outward,   "en diagonale, ↑ sort quand même")
+        expect("diag→", .outward,   "et → aussi")
+        expect("diag←", .along(-1), "← revient vers la pétale du haut")
+        expect("diag↓", .along(1),  "↓ descend vers celle de droite")
+
+        // The invariant that matters, and the one the first version broke:
+        // whatever petal you are on, the settings band is reachable and both
+        // ways round the ring are reachable. Checked on every petal of every
+        // ring size the wheel can show, not just on the eight-petal case.
+        let gaps = await MainActor.run { () -> [String] in
+            let view = WheelView(frame: NSRect(x: 0, y: 0,
+                                               width: WheelView.diameter,
+                                               height: WheelView.diameter))
+            let arrows: [DragMonitor.Key] = [.up, .down, .left, .right]
+            var missing: [String] = []
+            for count in 2...12 {
+                view.petals = (0..<count).map {
+                    Petal(label: "P\($0)", sub: nil, action: .copyPath)
+                }
+                for petal in 0..<count {
+                    let angle = view.angle(ofPetal: petal)
+                    let reached = arrows.compactMap {
+                        WheelController.move(for: $0, atAngle: angle,
+                                             inBand: false, in: view)
+                    }
+                    if !reached.contains(.outward) {
+                        missing.append("\(count) pétales, n°\(petal) : aucun accès aux réglages")
+                    }
+                    if !reached.contains(.along(1)) || !reached.contains(.along(-1)) {
+                        missing.append("\(count) pétales, n°\(petal) : l'anneau ne tourne pas des deux côtés")
+                    }
+                }
+            }
+            return missing
+        }
+        if gaps.isEmpty {
+            check("de n'importe quelle pétale : réglages atteignables, anneau tournable des deux côtés", true)
+        } else {
+            for line in gaps.prefix(12) { say("  ! \(line)") }
+            if gaps.count > 12 { say("  ! … et \(gaps.count - 12) autres") }
+            check("de n'importe quelle pétale : réglages atteignables, anneau tournable des deux côtés", false)
+        }
+
+        // Same invariant inside an unfolded band, which is where it broke
+        // second: a slot of the band almost never sits on an axis, so no arrow
+        // was inward enough and the band could not be left at all. From every
+        // slot, of every band size, on every petal, of every ring size.
+        let trapped = await MainActor.run { () -> [String] in
+            let view = WheelView(frame: NSRect(x: 0, y: 0,
+                                               width: WheelView.diameter,
+                                               height: WheelView.diameter))
+            let arrows: [DragMonitor.Key] = [.up, .down, .left, .right]
+            var stuck: [String] = []
+            for count in 2...12 {
+                view.petals = (0..<count).map {
+                    Petal(label: "P\($0)", sub: nil, action: .copyPath)
+                }
+                for petal in 0..<count {
+                    for slots in 1...5 {
+                        for slot in 0..<slots {
+                            let angle = view.angle(ofOption: slot, of: petal, count: slots)
+                            let reached = arrows.compactMap {
+                                WheelController.move(for: $0, atAngle: angle,
+                                                     inBand: true, in: view)
+                            }
+                            let where_ = "\(count) pétales, n°\(petal), tuile \(slot + 1)/\(slots)"
+                            if !reached.contains(.inward) {
+                                stuck.append("\(where_) : on ne peut pas revenir")
+                            }
+                            if slots > 1 && (!reached.contains(.along(1))
+                                             || !reached.contains(.along(-1))) {
+                                stuck.append("\(where_) : la bande ne défile pas des deux côtés")
+                            }
+                            if reached.contains(.outward) {
+                                stuck.append("\(where_) : une flèche sort encore plus loin")
+                            }
+                        }
+                    }
+                }
+            }
+            return stuck
+        }
+        if trapped.isEmpty {
+            check("de n'importe quelle tuile des réglages : on revient toujours à l'anneau", true)
+        } else {
+            for line in trapped.prefix(12) { say("  ! \(line)") }
+            if trapped.count > 12 { say("  ! … et \(trapped.count - 12) autres") }
+            check("de n'importe quelle tuile des réglages : on revient toujours à l'anneau", false)
+        }
+    }
+
+    /// The shelf, recipes, and a watched folder doing a real conversion.
+    ///
+    /// All three live in the user's own preferences, under the same bundle id
+    /// as the app, so everything here is saved and put back.
+    private static func shelfAndFolders(image: URL, in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        let savedShelf = ShelfStore.paths
+        let savedRecipes = Recipes.all
+        let savedFolders = WatchedFolders.all
+        let savedHandled = WatchedFolders.handled
+        let savedLast = LastActions.stored
+        let savedAutoOpen = ShelfStore.autoOpen
+        defer {
+            ShelfStore.paths = savedShelf
+            Recipes.all = savedRecipes
+            WatchedFolders.all = savedFolders
+            WatchedFolders.handled = savedHandled
+            LastActions.stored = savedLast
+            ShelfStore.autoOpen = savedAutoOpen
+        }
+
+        // --- Shelf --------------------------------------------------------
+        ShelfStore.clear()
+        check("l'étagère part vide", ShelfStore.count == 0)
+        check("un fichier s'ajoute", ShelfStore.add([image]) == 1)
+        check("le même ne s'ajoute pas deux fois", ShelfStore.add([image]) == 0)
+        check("il y en a un", ShelfStore.count == 1)
+
+        // The panel showing itself on drop is opt-in: a window appearing on
+        // its own at the end of a gesture is in the way more often than not.
+        // The real default, not one we just wrote: the key is removed first.
+        UserDefaults.standard.removeObject(forKey: "shelfAutoOpen")
+        check("« l'ouvrir au dépôt » est éteint par défaut", ShelfStore.autoOpen == false)
+        ShelfStore.autoOpen = true
+        check("le réglage se retient", ShelfStore.autoOpen == true)
+        ShelfStore.autoOpen = false
+
+        let ghost = root.appendingPathComponent("jamais-existé.png")
+        check("un fichier inexistant est refusé", ShelfStore.add([ghost]) == 0)
+
+        // A file that disappears behind our back must drop off the shelf
+        // rather than sit there as a dead row.
+        let doomed = root.appendingPathComponent("condamné.txt")
+        try? "x".write(to: doomed, atomically: true, encoding: .utf8)
+        check("un deuxième fichier s'ajoute", ShelfStore.add([doomed]) == 1)
+        try? FileManager.default.removeItem(at: doomed)
+        check("un fichier supprimé disparaît de l'étagère", ShelfStore.count == 1)
+        check("mais son chemin est encore stocké", ShelfStore.paths.count == 2)
+
+        ShelfStore.remove(image)
+        check("retirer vide l'étagère", ShelfStore.count == 0)
+        ShelfStore.clear()
+        check("vider efface aussi les chemins morts", ShelfStore.paths.isEmpty)
+
+        // --- Recipes ------------------------------------------------------
+        Recipes.all = []
+        let first = Ring.convert.petals(for: .image)[0]
+        LastActions.stored = LastAction(ring: "convert", kind: "image",
+                                        index: 0, option: nil, label: first.label)
+        guard let recipe = Recipes.fromLastAction(named: "Mon JPG") else {
+            check("une recette se fabrique depuis la dernière action", false)
+            return
+        }
+        check("une recette se fabrique depuis la dernière action", true)
+        check("elle garde le nom donné", recipe.name == "Mon JPG")
+        check("elle se résout en une pétale", recipe.petal != nil)
+        check("la pétale porte le nom de la recette", recipe.petal?.label == "Mon JPG")
+        check("elle sait pour quel type de fichier", recipe.mediaKind == .image)
+
+        var stale = recipe
+        stale.label = "ÉTIQUETTE PÉRIMÉE"
+        check("une recette périmée ne se résout pas", stale.petal == nil)
+        var outOfRange = recipe
+        outOfRange.index = 999
+        check("un index hors anneau ne se résout pas", outOfRange.petal == nil)
+
+        Recipes.add(recipe)
+        check("elle est enregistrée", Recipes.all.count == 1)
+        check("on la retrouve par son identifiant", Recipes.named(recipe.id) != nil)
+
+        // --- The loop guard ----------------------------------------------
+        // Deleting a recipe must take its folders with it, or a folder would
+        // sit there watching and doing nothing.
+        let orphan = WatchedFolder(path: root.path, recipeID: recipe.id)
+        WatchedFolders.all = [orphan]
+        Recipes.remove(recipe.id)
+        check("supprimer une recette libère ses dossiers", WatchedFolders.all.isEmpty)
+        Recipes.add(recipe)
+
+        // --- A watched folder, converting for real ------------------------
+        let watched = root.appendingPathComponent("surveillé")
+        try? FileManager.default.createDirectory(at: watched,
+                                                 withIntermediateDirectories: true)
+        WatchedFolders.all = [WatchedFolder(path: watched.path, recipeID: recipe.id)]
+        WatchedFolders.handled = []
+
+        let service = await MainActor.run { FolderService() }
+        await MainActor.run { service.reload() }
+        check("le dossier est bien surveillé",
+              await MainActor.run { service.runningCount } == 1)
+
+        // Drop a file in and wait for the result to appear in Converti/.
+        let dropped = watched.appendingPathComponent("arrivée.png")
+        try? FileManager.default.copyItem(at: image, to: dropped)
+
+        let converted = watched.appendingPathComponent(convertedFolderName)
+        var produced: [URL] = []
+        for _ in 0..<60 {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            produced = (try? FileManager.default.contentsOfDirectory(
+                at: converted, includingPropertiesForKeys: nil)) ?? []
+            if !produced.isEmpty { break }
+        }
+        check("un fichier déposé est converti", !produced.isEmpty)
+        if let output = produced.first {
+            check("le résultat est dans \(convertedFolderName)/",
+                  output.deletingLastPathComponent().lastPathComponent == convertedFolderName)
+            check("et pas à côté de la source",
+                  !FileManager.default.fileExists(
+                    atPath: watched.appendingPathComponent("arrivée.jpg").path))
+        }
+        check("l'original reste dans le dossier surveillé",
+              FileManager.default.fileExists(atPath: dropped.path))
+        check("il est marqué comme traité", WatchedFolders.isHandled(dropped))
+
+        // The whole point of Converti/: the output must not be converted again.
+        let before = produced.count
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        let after = ((try? FileManager.default.contentsOfDirectory(
+            at: converted, includingPropertiesForKeys: nil)) ?? []).count
+        check("le résultat n'est pas reconverti en boucle", after == before)
+
+        await MainActor.run { service.stop() }
+        check("les surveillances s'arrêtent",
+              await MainActor.run { service.runningCount } == 0)
+    }
+
+    /// Speech to text. The fixture is spoken by `say`, so the check is
+    /// end-to-end: synthesised voice in, real transcript out.
+    private static func speechChecks(in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // The timecode format is pure arithmetic, so it is checked whatever the
+        // permission situation.
+        check("00:00:00,000 au départ", SpeechJobs.stamp(0) == "00:00:00,000")
+        check("1,5 s → 00:00:01,500", SpeechJobs.stamp(1.5) == "00:00:01,500")
+        check("3725,25 s → 01:02:05,250", SpeechJobs.stamp(3725.25) == "01:02:05,250")
+        check("un temps négatif ne casse rien", SpeechJobs.stamp(-4) == "00:00:00,000")
+
+        guard SpeechJobs.canTranscribe("fr-FR") || SpeechJobs.canTranscribe("en-US") else {
+            skips += 1
+            say("  · transcription : ignorée (aucune langue hors-ligne sur cette machine)")
+            return
+        }
+        check("le hors-ligne est disponible pour au moins une langue", true)
+
+        // No prompt from a test run: an unattended --selftest must not stop on
+        // a system dialog. Until the permission is granted by using the wheel
+        // once, this part is skipped and says so.
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
+            skips += 1
+            say("  · transcription réelle : ignorée (autorisation pas encore accordée — "
+                + "utilise la roue une fois sur un fichier audio)")
+            return
+        }
+
+        let language = SpeechJobs.canTranscribe("fr-FR") ? "fr-FR" : "en-US"
+        let sentence = language == "fr-FR"
+            ? "Bonjour. Ceci est un test de transcription. Rosace écrit le texte à côté du fichier."
+            : "Hello. This is a transcription test. Rosace writes the text next to the file."
+        guard let spoken = makeSpeech(sentence, in: root) else {
+            check("fixture parlée fabriquée par say", false)
+            return
+        }
+        check("fixture parlée fabriquée par say", true)
+
+        switch await SpeechJobs.transcribe(spoken, localeID: language, srt: false,
+                                           to: root.appendingPathComponent("t.txt"),
+                                           report: { _ in }) {
+        case let .success(written):
+            let text = (try? String(contentsOf: written, encoding: .utf8)) ?? ""
+            check("le texte n'est pas vide", !text.isEmpty)
+            // One distinctive word is enough: asking for the sentence word for
+            // word would be testing the recogniser, not Rosace.
+            let needle = language == "fr-FR" ? "transcription" : "transcription"
+            check("le mot « \(needle) » est reconnu",
+                  text.lowercased().contains(needle))
+        case let .failure(reason):
+            check("transcription en texte (\(reason.message))", false)
+        }
+
+        switch await SpeechJobs.transcribe(spoken, localeID: language, srt: true,
+                                           to: root.appendingPathComponent("t.srt"),
+                                           report: { _ in }) {
+        case let .success(written):
+            let srt = (try? String(contentsOf: written, encoding: .utf8)) ?? ""
+            let lines = srt.split(separator: "\n", omittingEmptySubsequences: false)
+                .map(String.init)
+            check("le SRT commence par le numéro 1", lines.first == "1")
+            check("il a une ligne de temps avec -->",
+                  lines.contains { $0.contains(" --> ") })
+            // SRT wants a comma for the milliseconds. A dot is the classic bug.
+            if let timing = lines.first(where: { $0.contains(" --> ") }) {
+                check("les millisecondes sont après une virgule", timing.contains(","))
+                check("pas de point dans le timecode",
+                      !timing.replacingOccurrences(of: " --> ", with: "").contains("."))
+            } else {
+                check("ligne de temps trouvée", false)
+            }
+            check("chaque cue est séparée par une ligne vide", srt.contains("\n\n"))
+        case let .failure(reason):
+            check("transcription en SRT (\(reason.message))", false)
+        }
+
+        // And from a video, which has to go through the audio export first.
+        if let movie = await wrapInMovie(spoken, in: root) {
+            switch await SpeechJobs.transcribe(movie, localeID: language, srt: false,
+                                               to: root.appendingPathComponent("v.txt"),
+                                               report: { _ in }) {
+            case .success(let written):
+                let text = (try? String(contentsOf: written, encoding: .utf8)) ?? ""
+                check("une vidéo se transcrit aussi", !text.isEmpty)
+            case let .failure(reason):
+                check("transcription d'une vidéo (\(reason.message))", false)
+            }
+        } else {
+            check("fixture vidéo parlée", false)
+        }
+    }
+
+    /// `say` writes an AIFF. It is a synthesised voice, which is exactly what
+    /// makes it a usable fixture: same words every run, no recording to ship.
+    private static func makeSpeech(_ text: String, in directory: URL) -> URL? {
+        let target = directory.appendingPathComponent("parle.aiff")
+        try? FileManager.default.removeItem(at: target)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/say")
+        process.arguments = ["-o", target.path, text]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0,
+              FileManager.default.fileExists(atPath: target.path) else { return nil }
+        return target
+    }
+
+    /// The spoken audio muxed onto a silent clip, so the video path -- which
+    /// exports the audio out before transcribing -- gets exercised too.
+    private static func wrapInMovie(_ audio: URL, in directory: URL) async -> URL? {
+        guard let silent = await makeSilentVideo(in: directory) else { return nil }
+        return await mux(video: silent, audio: audio, in: directory)
+    }
+
+    /// Two files with known contents, zipped: enough to list and to unpack.
+    private static func makeArchive(in directory: URL) -> URL? {
+        let folder = directory.appendingPathComponent("archive-src")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard (try? "premier".write(to: folder.appendingPathComponent("un.txt"),
+                                    atomically: true, encoding: .utf8)) != nil,
+              (try? "second".write(to: folder.appendingPathComponent("deux.txt"),
+                                   atomically: true, encoding: .utf8)) != nil
+        else { return nil }
+
+        let target = directory.appendingPathComponent("fixture.zip")
+        try? FileManager.default.removeItem(at: target)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        process.currentDirectoryURL = folder
+        process.arguments = ["-q", "-X", target.path, "un.txt", "deux.txt"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        return target
+    }
+
+    private static func imageCount(_ url: URL) -> Int {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return 0 }
+        return CGImageSourceGetCount(source)
+    }
+
+    private static func largestWidth(_ url: URL) -> Int {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return 0 }
+        var widest = 0
+        for index in 0..<CGImageSourceGetCount(source) {
+            guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil)
+                    as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Int else { continue }
+            widest = max(widest, width)
+        }
+        return widest
+    }
+
+    private static func gifLoopCount(_ url: URL) -> Int? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any],
+              let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+        else { return nil }
+        return gif[kCGImagePropertyGIFLoopCount] as? Int
+    }
+
+    private static func gifDelay(_ url: URL) -> Double? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any],
+              let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+        else { return nil }
+        return gif[kCGImagePropertyGIFDelayTime] as? Double
+    }
+
+    /// Contents and existence in one value. nil means the file is gone.
+    private static func fingerprint(_ url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - Output verification
+    //
+    // "a file came out" is not proof that a setting did anything. These run a
+    // single petal into a clean folder and measure the result.
+
+    private static func verify(image: URL, tone: URL, in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        if let big = await alone(jpegAction(0.95), on: image, named: "jpg-95", in: root, ext: "jpg"),
+           let small = await alone(jpegAction(0.40), on: image, named: "jpg-40", in: root, ext: "jpg") {
+            check("JPG q 95 (\(size(big)) o) plus gros que q 40 (\(size(small)) o)",
+                  size(big) > size(small))
+        } else {
+            check("JPG : les deux qualités sortent", false)
+        }
+
+        if let resized = await alone(
+            .image(type: .jpeg, quality: 0.9, maxWidth: 720, stripMetadata: false),
+            on: image, named: "jpg-720", in: root, ext: "jpg") {
+            check("option 720 px donne \(pixelWidth(resized) ?? -1) px", pixelWidth(resized) == 720)
+        } else {
+            check("option de largeur sort un fichier", false)
+        }
+
+        if let high = await alone(.audioNative(format: .m4a, bitrate: 256_000),
+                                  on: tone, named: "m4a-256", in: root, ext: "m4a"),
+           let low = await alone(.audioNative(format: .m4a, bitrate: 64_000),
+                                 on: tone, named: "m4a-64", in: root, ext: "m4a") {
+            let ratio = Double(size(high)) / Double(max(size(low), 1))
+            check(String(format: "M4A 256k / 64k = %.1fx (%d o vs %d o)",
+                         ratio, size(high), size(low)), ratio > 1.5)
+        } else {
+            check("M4A : les deux débits sortent", false)
+        }
+
+        if let deep = await aloneSequence(.sequenceStills(type: .png, deep: true),
+                                          named: "png-16", in: root, ext: "png"),
+           let flat = await aloneSequence(.sequenceStills(type: .png, deep: false),
+                                          named: "png-8", in: root, ext: "png") {
+            check("PNG 16 annoncé, \(depth(deep) ?? -1) bits obtenus", depth(deep) == 16)
+            check("PNG 8 annoncé, \(depth(flat) ?? -1) bits obtenus", depth(flat) == 8)
+        } else {
+            check("PNG : les deux profondeurs sortent", false)
+        }
+    }
+
+    private static func jpegAction(_ quality: Double) -> PetalAction {
+        .image(type: .jpeg, quality: quality, maxWidth: nil, stripMetadata: false)
+    }
+
+    /// One petal, one input, in a folder of its own, so the output name is known.
+    private static func alone(_ action: PetalAction,
+                              on fixture: URL,
+                              named: String,
+                              in root: URL,
+                              ext: String) async -> URL? {
+        let folder = root.appendingPathComponent(named)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appendingPathComponent(fixture.lastPathComponent)
+        try? FileManager.default.copyItem(at: fixture, to: copy)
+
+        let outcome = await Converter.execute(Petal(label: named, sub: nil, action: action),
+                                              on: [copy], report: { _ in })
+        guard outcome.done > 0 else { return nil }
+        return produced(in: folder, ext: ext, excluding: copy)
+    }
+
+    private static func aloneSequence(_ action: PetalAction,
+                                      named: String,
+                                      in root: URL,
+                                      ext: String) async -> URL? {
+        let folder = root.appendingPathComponent(named)
+        try? FileManager.default.removeItem(at: folder)
+        guard let first = makeSequence(in: root, named: named) else { return nil }
+        let outcome = await Converter.execute(Petal(label: named, sub: nil, action: action),
+                                              on: [first], report: { _ in })
+        guard outcome.done > 0 else { return nil }
+        return produced(in: folder, ext: ext, excluding: nil)
+    }
+
+    private static func produced(in folder: URL, ext: String, excluding: URL?) -> URL? {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.first {
+            $0.pathExtension.lowercased() == ext
+                && $0.lastPathComponent != excluding?.lastPathComponent
+        }
+    }
+
+    private static func size(_ url: URL) -> Int {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return (attributes?[.size] as? Int) ?? 0
+    }
+
+    private static func imageProperty(_ url: URL, _ key: CFString) -> Int? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any] else { return nil }
+        return properties[key] as? Int
+    }
+
+    private static func depth(_ url: URL) -> Int? {
+        imageProperty(url, kCGImagePropertyDepth)
+    }
+
+    private static func pixelWidth(_ url: URL) -> Int? {
+        imageProperty(url, kCGImagePropertyPixelWidth)
+    }
+
+    // MARK: - Estimate accuracy
+    //
+    // The wheel promises a size before the mouse is released. These run the
+    // estimate and the real conversion on the same file and compare them.
+    // "exact" must match to the byte; "≈" must land inside its tolerance;
+    // "≤" must never come out under the real file.
+
+    private static func accuracy(image: URL, clip: URL, tone: URL, in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        await compare("JPG q 90", jpegAction(0.90), on: image, in: root, ext: "jpg")
+        await compare("PNG", .image(type: .png, quality: 1.0, maxWidth: nil, stripMetadata: false),
+                      on: image, in: root, ext: "png")
+        if Converter.canWrite(.heic) {
+            await compare("HEIC q 85",
+                          .image(type: .heic, quality: 0.85, maxWidth: nil, stripMetadata: false),
+                          on: image, in: root, ext: "heic")
+        }
+        await compare("MP4 H.264",
+                      .avPreset(name: AVAssetExportPresetHighestQuality, container: .mp4),
+                      on: clip, in: root, ext: "mp4", tolerance: 0.60)
+        await compare("Sans audio", .avStripAudio, on: clip, in: root, ext: "mp4",
+                      tolerance: 0.30)
+        await compare("WAV 24 bits", .audioNative(format: .wav, bitrate: 0),
+                      on: tone, in: root, ext: "wav", tolerance: 0.02)
+        await compare("M4A 256k", .audioNative(format: .m4a, bitrate: 256_000),
+                      on: tone, in: root, ext: "m4a", tolerance: 0.20)
+        await compare("ZIP", .zip, on: image, in: root, ext: "zip")
+        await compareSequence("Séquence PNG 16", .sequenceStills(type: .png, deep: true),
+                              in: root, tolerance: 0.05)
+
+        // A 17,7 Mpx image: cheap formats must still be exact, and the one that
+        // blows the time budget must show nothing rather than guess.
+        if let large = makeLargeImage(in: root) {
+            await compare("JPG 17,7 Mpx", jpegAction(0.90), on: large, in: root, ext: "jpg")
+            await compare("HEIC 17,7 Mpx",
+                          .image(type: .heic, quality: 0.85, maxWidth: nil, stripMetadata: false),
+                          on: large, in: root, ext: "heic")
+            let avif = await SizeEstimator.estimate(
+                .image(type: .avif, quality: 0.80, maxWidth: nil, stripMetadata: false),
+                urls: [large])
+            check("AVIF 17,7 Mpx : hors budget, aucun chiffre annoncé", avif == nil)
+            // But a width option brings it back inside the budget.
+            let small = await SizeEstimator.estimate(
+                .image(type: .avif, quality: 0.80, maxWidth: 1080, stripMetadata: false),
+                urls: [large])
+            check("AVIF réduit à 1080 px : chiffre annoncé", small != nil)
+        } else {
+            check("fixture large : fabriquée", false)
+        }
+    }
+
+    private static func compare(_ name: String,
+                                _ action: PetalAction,
+                                on fixture: URL,
+                                in root: URL,
+                                ext: String,
+                                tolerance: Double = 0) async {
+        let folder = root.appendingPathComponent(slug(name))
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appendingPathComponent(fixture.lastPathComponent)
+        try? FileManager.default.copyItem(at: fixture, to: copy)
+
+        guard let estimate = await SizeEstimator.estimate(action, urls: [copy]) else {
+            check("\(name) : aucune estimation produite", false)
+            return
+        }
+        let outcome = await Converter.execute(Petal(label: name, sub: nil, action: action),
+                                               on: [copy], report: { _ in })
+        guard outcome.done > 0,
+              let produced = produced(in: folder, ext: ext, excluding: copy) else {
+            check("\(name) : aucune sortie produite", false)
+            return
+        }
+        report(name, estimate: estimate, real: size(produced), tolerance: tolerance)
+    }
+
+    private static func compareSequence(_ name: String,
+                                        _ action: PetalAction,
+                                        in root: URL,
+                                        tolerance: Double) async {
+        let folder = root.appendingPathComponent(slug(name))
+        try? FileManager.default.removeItem(at: folder)
+        guard let first = makeSequence(in: root, named: slug(name)) else {
+            check("\(name) : fixture absente", false)
+            return
+        }
+        guard let estimate = await SizeEstimator.estimate(action, urls: [first]) else {
+            check("\(name) : aucune estimation produite", false)
+            return
+        }
+        let outcome = await Converter.execute(Petal(label: name, sub: nil, action: action),
+                                               on: [first], report: { _ in })
+        guard outcome.done > 0 else {
+            check("\(name) : aucune sortie produite", false)
+            return
+        }
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil)) ?? []
+        let real = files.filter { $0.pathExtension.lowercased() == "png" }
+            .reduce(0) { $0 + size($1) }
+        report(name, estimate: estimate, real: real, tolerance: tolerance)
+    }
+
+    private static func report(_ name: String,
+                               estimate: (bytes: Int, confidence: SizeEstimator.Confidence),
+                               real: Int,
+                               tolerance: Double) {
+        let drift = abs(Double(estimate.bytes - real)) / Double(max(real, 1))
+        let ok: Bool
+        switch estimate.confidence {
+        case .exact:       ok = estimate.bytes == real
+        case .approximate: ok = drift <= tolerance
+        case .atMost:      ok = estimate.bytes >= real
+        }
+        let detail = String(format: "%@ [%@] estimé %d o, réel %d o, écart %.1f %%",
+                            name, estimate.confidence.mark, estimate.bytes, real, drift * 100)
+        check(detail, ok)
+    }
+
+    private static func slug(_ name: String) -> String {
+        name.lowercased()
+            .replacingOccurrences(of: " ", with: "-")
+            .replacingOccurrences(of: ".", with: "")
+            .replacingOccurrences(of: "é", with: "e")
+    }
+
+    // MARK: - Wheel geometry
+
+    private static func geometry(in root: URL) {
+        let size = WheelView.diameter
+        let view = WheelView(frame: NSRect(x: 0, y: 0, width: size, height: size))
+        view.petals = Ring.convert.petals(for: .image)   // JPG carries 3 options
+        let c = size / 2
+
+        // Aimed at the live metrics, not at hard-coded radii: the wheel is meant
+        // to be retunable without rewriting its tests.
+        let m = view.metrics
+        let onPetal = Double(m.inner + m.outer) / 2
+        let onOption = Double(m.optionInner + m.optionOuter) / 2
+        let stepDegrees = 360.0 / Double(view.petals.count)
+
+        func at(_ degrees: Double, _ radius: Double) -> CGPoint {
+            let a = degrees * .pi / 180
+            return CGPoint(x: c + cos(a) * radius, y: c + sin(a) * radius)
+        }
+
+        check("7 pétales dans l'anneau image", view.petals.count == 7)
+        check("centre = annulation", view.hit(at: CGPoint(x: c, y: c)) == .none)
+        check("haut = pétale 0", view.hit(at: at(90, onPetal)) == .petal(0))
+        check("sens horaire : pétale 1",
+              view.hit(at: at(90 - stepDegrees, onPetal)) == .petal(1))
+        check("pétale 2", view.hit(at: at(90 - 2 * stepDegrees, onPetal)) == .petal(2))
+        check("très loin = annulation",
+              view.hit(at: at(90, Double(m.optionOuter) + 90)) == .none)
+        check("anneau fermé : rien dans la bande des réglages",
+              view.hit(at: at(90, onOption)) == .none)
+
+        view.expanded = 0
+        check("anneau ouvert, milieu = option 1", view.hit(at: at(90, onOption)) == .option(1))
+        check("anneau ouvert, gauche = option 0",
+              view.hit(at: at(90 + stepDegrees / 3, onOption)) == .option(0))
+        check("anneau ouvert, droite = option 2",
+              view.hit(at: at(90 - stepDegrees / 3, onOption)) == .option(2))
+        check("anneau ouvert, pétale 0 reste cliquable",
+              view.hit(at: at(90, onPetal)) == .petal(0))
+        check("anneau d'un autre pétale inactif",
+              view.hit(at: at(90 - stepDegrees, onOption)) == .none)
+
+        // PNG, the second petal, has no settings to open.
+        check("pétale sans option", view.petals[1].options.isEmpty)
+
+        // The rule the petals are built on: the channel between two neighbours is
+        // a constant width, not a constant angle. Measured at the hub and at the
+        // rim, it has to be the same number -- the old constant-angle version
+        // went from 2,9 pt to 5,9 pt here, which is the bug this replaces.
+        let atHub = view.channelWidth(atRadius: m.inner)
+        let atRim = view.channelWidth(atRadius: m.outer)
+        check("couloir constant : \(round(atHub * 10) / 10) pt au moyeu "
+              + "= \(round(atRim * 10) / 10) pt à la pointe",
+              abs(atHub - atRim) < 0.01)
+        check("couloir de 9 pt", abs(atHub - 9) < 0.01)
+        check("couloir constant aussi dans la bande des réglages",
+              abs(view.channelWidth(atRadius: m.optionInner)
+                  - view.channelWidth(atRadius: m.optionOuter)) < 0.01)
+
+        // Draw it once offscreen. A path that comes out empty, or a shape that
+        // bleeds into the channel, would otherwise only show up on a real drag.
+        view.theme = .vitrail
+        view.corners = .rounded
+        view.expanded = nil
+        view.bloom = 1
+        // `cacheDisplay` draws nothing for a view that is in no window, so the
+        // bitmap is made here and `draw` is called straight into it.
+        if let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil,
+                                         pixelsWide: Int(size), pixelsHigh: Int(size),
+                                         bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0),
+           let context = NSGraphicsContext(bitmapImageRep: bitmap) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            context.cgContext.clear(CGRect(x: 0, y: 0, width: size, height: size))
+            view.draw(view.bounds)
+            NSGraphicsContext.restoreGraphicsState()
+
+            // The bitmap's origin is top-left; the view's own y runs upward.
+            func alpha(_ degrees: Double, _ radius: Double) -> CGFloat {
+                let p = at(degrees, radius)
+                let colour = bitmap.colorAt(x: Int(p.x.rounded()),
+                                            y: Int((size - p.y).rounded()))
+                return colour?.alphaComponent ?? 0
+            }
+
+            check("le pétale est bien peint", alpha(90, onPetal) > 0.5)
+            check("le moyeu est bien peint", alpha(0, 10) > 0.5)
+            check("rien au-delà de la roue", alpha(90, Double(m.optionOuter) + 40) < 0.05)
+            // The channel runs along the boundary between two petals. Empty at
+            // both ends means it really is a channel and not a wedge.
+            let boundary = 90 - stepDegrees / 2
+            check("couloir vide près du moyeu",
+                  alpha(boundary, Double(m.inner) + 8) < 0.05)
+            check("couloir vide près de la pointe",
+                  alpha(boundary, Double(m.outer) - 8) < 0.05)
+        } else {
+            check("rendu hors écran disponible", false)
+        }
+
+        // The sheets stand in for a screenshot, so the heart carries its real text.
+        view.ringTitle = "Convertir · image"
+        view.caption = "photo.png · 5,2 Mo"
+        view.setEstimate("1,2 Mo", at: 0)
+        view.setEstimate("4,8 Mo", at: 1)
+        view.setEstimate("812 ko", at: 2)
+        view.setEstimate("604 ko", at: 3)
+        view.setEstimate("6,1 Mo", at: 4)
+        view.setEstimate("1,3 Mo", at: 5)
+
+        // Six sheets of the real AppKit drawing, so the themes can be judged on
+        // what the app paints rather than on a redrawing of it.
+        for theme in Theme.all {
+            for style in CornerStyle.allCases {
+                view.theme = theme
+                view.corners = style
+                view.expanded = (style == .rounded) ? 0 : nil
+                view.selectedOption = (style == .rounded) ? 1 : nil
+                let name = "roue-\(theme.id)-\(style.rawValue).png"
+                if sheet(view, to: root.appendingPathComponent(name)) {
+                    say("  → \(name)")
+                } else {
+                    check("planche \(name)", false)
+                }
+            }
+        }
+        view.expanded = nil
+        view.selectedOption = nil
+
+                // Modifiers. The tap only listens, so anything the Finder already uses
+        // during a drag has to be left alone or the file gets copied or moved
+        // behind the user's back.
+        check("⇧ = convertir", DragMonitor.ring(for: [.maskShift]) == .convert)
+        check("⌃ = outils", DragMonitor.ring(for: [.maskControl]) == .tools)
+        check("⇧⌃ = actions",
+              DragMonitor.ring(for: [.maskShift, .maskControl]) == .actions)
+        check("⌥ laissé au Finder, qui copie",
+              DragMonitor.ring(for: [.maskAlternate]) == nil)
+        check("⌥⇧ laissé au Finder aussi",
+              DragMonitor.ring(for: [.maskAlternate, .maskShift]) == nil)
+        check("⌘ laissé au Finder, qui déplace",
+              DragMonitor.ring(for: [.maskCommand]) == nil)
+        check("sans modificateur, Rosace ne fait rien",
+              DragMonitor.ring(for: []) == nil)
+
+                // The bloom is decoration: it must never move the target under the mouse.
+        view.petals = Ring.convert.petals(for: .image)
+        view.expanded = nil
+        view.bloom = 0.25
+        check("l'animation ne déplace pas la cible",
+              view.hit(at: at(90, onPetal)) == .petal(0))
+        view.bloom = 1
+    }
+
+    /// Draws the wheel onto an opaque dark ground and writes it as a PNG, the
+    /// way it is actually seen over a desktop.
+    private static func sheet(_ view: WheelView, to url: URL) -> Bool {
+        let side = Int(WheelView.diameter)
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil,
+                                            pixelsWide: side, pixelsHigh: side,
+                                            bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB,
+                                            bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return false }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        NSColor(srgbRed: 0.086, green: 0.094, blue: 0.110, alpha: 1).setFill()
+        NSBezierPath(rect: view.bounds).fill()
+        view.draw(view.bounds)
+        NSGraphicsContext.restoreGraphicsState()
+        guard let data = bitmap.representation(using: .png, properties: [:]) else { return false }
+        return (try? data.write(to: url)) != nil
+    }
+
+    // MARK: - PDF checks
+    //
+    // A PDF that opens is not proof: these count pages, read page sizes back and
+    // measure that the dpi setting changes the file.
+
+    private static func pdfChecks(image: URL, documents: [URL], in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // A photo into a PDF: one page per image, sized to the paper.
+        let a4 = root.appendingPathComponent("photo-a4.pdf")
+        guard PDFJobs.imagesToPDF([image, image], paper: .a4, to: a4) != nil else {
+            check("image → PDF", false)
+            return
+        }
+        check("image → PDF : une page par image", PDFJobs.pageCount(a4) == 2)
+        check("image → PDF : page A4", isA4(a4))
+
+        // Pixel-for-pixel paper: the page must follow the image, not the sheet.
+        let raw = root.appendingPathComponent("photo-pixels.pdf")
+        if PDFJobs.imagesToPDF([image], paper: .fit, to: raw) != nil,
+           let box = firstPageSize(raw) {
+            check("image → PDF pixels : page à la taille de l'image",
+                  Int(box.width.rounded()) == 1600 && Int(box.height.rounded()) == 1000)
+        } else {
+            check("image → PDF pixels", false)
+        }
+
+        // The estimate shown on the petal has to be the file, not a guess.
+        if let estimated = PDFJobs.imagesToPDFSize([image, image], paper: .a4) {
+            let real = (try? FileManager.default.attributesOfItem(atPath: a4.path)[.size]
+                as? Int) ?? nil
+            if let real {
+                let drift = abs(Double(estimated - real)) / Double(real)
+                check("estimation PDF exacte (écart \(percent(drift)))", drift < 0.02)
+            } else {
+                check("estimation PDF : taille réelle illisible", false)
+            }
+        } else {
+            check("estimation PDF disponible", false)
+        }
+
+        // A long document has to paginate rather than clip.
+        for document in documents {
+            let target = root.appendingPathComponent(
+                "\(document.deletingPathExtension().lastPathComponent)-\(document.pathExtension).pdf")
+            guard let written = await MainActor.run(body: {
+                PDFJobs.documentToPDF(document, paper: .a4, to: target)
+            }) else {
+                check("\(document.pathExtension) → PDF", false)
+                continue
+            }
+            let pages = PDFJobs.pageCount(written) ?? 0
+            check("\(document.pathExtension) → PDF : \(pages) pages, pas une seule",
+                  pages > 1)
+            let text = PDFDocument(url: written)?.string ?? ""
+            check("\(document.pathExtension) → PDF : le texte est dans le PDF",
+                  text.contains("Paragraphe 1"))
+        }
+
+        guard let source = documents.first,
+              let big = await MainActor.run(body: {
+                  PDFJobs.documentToPDF(source, paper: .a4,
+                                        to: root.appendingPathComponent("source.pdf"))
+              }) else {
+            check("PDF de travail", false)
+            return
+        }
+
+        // dpi has to actually move the needle, in the right direction.
+        let coarse = root.appendingPathComponent("c72.pdf")
+        let fine = root.appendingPathComponent("c300.pdf")
+        let a = PDFJobs.compressPDF(big, dpi: 72, quality: 0.45, to: coarse)
+        let b = PDFJobs.compressPDF(big, dpi: 300, quality: 0.9, to: fine)
+        if a != nil, b != nil, let low = size(coarse), let high = size(fine) {
+            check("compression : 72 dpi plus léger que 300 dpi (\(bytes(low)) < \(bytes(high)))",
+                  low < high)
+            check("compression : même nombre de pages",
+                  PDFJobs.pageCount(coarse) == PDFJobs.pageCount(big))
+        } else {
+            check("compression PDF", false)
+        }
+
+        // Pages out, one image per page.
+        let images = PDFJobs.pdfToImages(big, type: .png, dpi: 72)
+        check("PDF → PNG : une image par page",
+              images.count == (PDFJobs.pageCount(big) ?? -1))
+        let firstOnly = PDFJobs.pdfToImages(big, type: .jpeg, dpi: 72, onlyFirst: true)
+        check("PDF → 1re page seulement", firstOnly.count == 1)
+
+        // Merge: pages add up.
+        let merged = root.appendingPathComponent("merged.pdf")
+        if PDFJobs.mergePDFs([big, big], to: merged) != nil {
+            check("fusion : les pages s'additionnent",
+                  PDFJobs.pageCount(merged) == (PDFJobs.pageCount(big) ?? 0) * 2)
+        } else {
+            check("fusion PDF", false)
+        }
+
+        // Text layer.
+        let txt = root.appendingPathComponent("layer.txt")
+        if PDFJobs.pdfText(big, to: txt) != nil,
+           let read = try? String(contentsOf: txt, encoding: .utf8) {
+            check("couche texte extraite", read.contains("Paragraphe 1"))
+        } else {
+            check("couche texte extraite", false)
+        }
+
+        // An image-only PDF has no text layer, and must say so rather than
+        // write an empty file.
+        let scan = root.appendingPathComponent("scan.pdf")
+        if PDFJobs.imagesToPDF([image], paper: .a4, to: scan) != nil {
+            check("PDF sans texte : aucune extraction",
+                  PDFJobs.pdfText(scan, to: root.appendingPathComponent("scan.txt")) == nil)
+        }
+    }
+
+    private static func isA4(_ url: URL) -> Bool {
+        guard let box = firstPageSize(url) else { return false }
+        let long = max(box.width, box.height)
+        let short = min(box.width, box.height)
+        return abs(long - 841.89) < 1.5 && abs(short - 595.276) < 1.5
+    }
+
+    private static func firstPageSize(_ url: URL) -> CGSize? {
+        guard let page = PDFDocument(url: url)?.page(at: 0) else { return nil }
+        return page.bounds(for: .mediaBox).size
+    }
+
+    private static func size(_ url: URL) -> Int? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
+    }
+
+    private static func bytes(_ count: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
+    }
+
+    private static func percent(_ value: Double) -> String {
+        String(format: "%.1f %%", value * 100)
+    }
+
+    // MARK: - Fixtures
+
+    /// A multi-page text document in whichever format AppKit can write, so the
+    /// Word -> PDF path is exercised on a real file of that format.
+    @MainActor
+    private static func makeDocument(in directory: URL, format: TextOut) -> URL? {
+        let body = NSMutableAttributedString(string: "Rosace\n", attributes: [
+            .font: NSFont.boldSystemFont(ofSize: 22),
+            .foregroundColor: NSColor.black
+        ])
+        for index in 1...60 {
+            body.append(NSAttributedString(
+                string: "Paragraphe \(index) : du texte assez long pour que la mise en "
+                      + "page occupe plusieurs pages et que la pagination soit testée.\n",
+                attributes: [.font: NSFont.systemFont(ofSize: 11),
+                             .foregroundColor: NSColor.black]))
+        }
+        guard let data = try? body.data(
+            from: NSRange(location: 0, length: body.length),
+            documentAttributes: [.documentType: format.documentType]) else { return nil }
+        let url = directory.appendingPathComponent("fixture.\(format.ext)")
+        return (try? data.write(to: url)) == nil ? nil : url
+    }
+
+    private static func makeImage(in directory: URL) -> URL? {
+        guard let image = gradient(width: 1600, height: 1000, bits: 8) else { return nil }
+        let url = directory.appendingPathComponent("fixture.png")
+        return write(image, to: url, type: "public.png") ? url : nil
+    }
+
+    /// A short EXR sequence with a deliberate hole, to exercise the gap check.
+    private static func makeSequence(in directory: URL, named: String = "seq") -> URL? {
+        let folder = directory.appendingPathComponent(named)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let image = gradient(width: 640, height: 360, bits: 16) else { return nil }
+
+        var first: URL?
+        for number in 1001...1012 where number != 1005 {   // 1005 is the hole
+            let url = folder.appendingPathComponent(String(format: "shot_%04d.exr", number))
+            guard write(image, to: url, type: "com.ilm.openexr-image") else { return nil }
+            if first == nil { first = url }
+        }
+        return first
+    }
+
+    /// Above 16 Mpx the estimator switches to a proxy, so the test needs a
+    /// fixture on the far side of that line, with enough detail that the
+    /// extrapolation is not trivially right.
+    private static func makeLargeImage(in directory: URL) -> URL? {
+        let width = 5200, height = 3400           // 17,7 Mpx
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: width, height: height,
+                                  bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        var seed: UInt32 = 0x1234_5678
+        for y in stride(from: 0, to: height, by: 17) {
+            for x in stride(from: 0, to: width, by: 17) {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let n = Double(seed >> 8 & 0xFF) / 255
+                ctx.setFillColor(CGColor(red: n, green: Double(y) / Double(height),
+                                         blue: Double(x) / Double(width), alpha: 1))
+                ctx.fill(CGRect(x: x, y: y, width: 17, height: 17))
+            }
+        }
+        guard let image = ctx.makeImage() else { return nil }
+        let url = directory.appendingPathComponent("fixture-large.png")
+        return write(image, to: url, type: "public.png") ? url : nil
+    }
+
+    private static func gradient(width: Int, height: Int, bits: Int) -> CGImage? {
+        let info = bits == 16
+            ? CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
+            : CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: width, height: height,
+                                  bitsPerComponent: bits, bytesPerRow: 0,
+                                  space: space, bitmapInfo: info) else { return nil }
+        for x in stride(from: 0, to: width, by: 8) {
+            let t = Double(x) / Double(width)
+            ctx.setFillColor(CGColor(red: t, green: 0.35, blue: 1 - t, alpha: 1))
+            ctx.fill(CGRect(x: x, y: 0, width: 8, height: height))
+        }
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: width / 12, y: height / 10, width: width / 5, height: height / 5))
+        return ctx.makeImage()
+    }
+
+    private static func write(_ image: CGImage, to url: URL, type: String) -> Bool {
+        try? FileManager.default.removeItem(at: url)
+        guard let destination = CGImageDestinationCreateWithURL(
+            url as CFURL, type as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination)
+    }
+
+    private static func makeTone(in directory: URL) -> URL? {
+        let url = directory.appendingPathComponent("fixture.wav")
+        try? FileManager.default.removeItem(at: url)
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 44_100.0,
+            AVNumberOfChannelsKey: 2,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
+        guard let file = try? AVAudioFile(forWriting: url, settings: settings) else { return nil }
+        let frames = AVAudioFrameCount(44_100 * 2)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                            frameCapacity: frames),
+              let channels = buffer.floatChannelData else { return nil }
+        buffer.frameLength = frames
+        for channel in 0..<Int(file.processingFormat.channelCount) {
+            let samples = channels[channel]
+            // A pure sine compresses to almost nothing, which hides any bitrate
+            // setting. Half noise keeps the encoder honest.
+            var seed: UInt32 = 0x9E3779B9 &+ UInt32(channel)
+            for i in 0..<Int(frames) {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let noise = Float(Int32(bitPattern: seed)) / Float(Int32.max)
+                let tone = sinf(2 * .pi * 440 * Float(i) / 44_100)
+                samples[i] = 0.25 * tone + 0.25 * noise
+            }
+        }
+        do { try file.write(from: buffer) } catch { return nil }
+        return url
+    }
+
+    private static func makeSilentVideo(in directory: URL) async -> URL? {
+        let url = directory.appendingPathComponent("fixture-silent.mov")
+        try? FileManager.default.removeItem(at: url)
+
+        guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mov) else { return nil }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: 1280,
+            AVVideoHeightKey: 720
+        ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
+                kCVPixelBufferWidthKey as String: 1280,
+                kCVPixelBufferHeightKey as String: 720
+            ])
+        guard writer.canAdd(input) else { return nil }
+        writer.add(input)
+        guard writer.startWriting() else { return nil }
+        writer.startSession(atSourceTime: .zero)
+
+        let frameCount = 60
+        guard let pool = adaptor.pixelBufferPool else { return nil }
+        for frame in 0..<frameCount {
+            while !input.isReadyForMoreMediaData {
+                try? await Task.sleep(nanoseconds: 4_000_000)
+            }
+            guard let buffer = makeFrame(pool: pool, frame: frame, of: frameCount) else { return nil }
+            guard adaptor.append(buffer,
+                                 withPresentationTime: CMTime(value: CMTimeValue(frame),
+                                                              timescale: 30)) else { return nil }
+        }
+        input.markAsFinished()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            writer.finishWriting { continuation.resume() }
+        }
+        return writer.status == .completed ? url : nil
+    }
+
+    private static func makeFrame(pool: CVPixelBufferPool,
+                                  frame: Int,
+                                  of total: Int) -> CVPixelBuffer? {
+        var buffer: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess,
+              let buffer else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+
+        guard let ctx = CGContext(data: CVPixelBufferGetBaseAddress(buffer),
+                                  width: CVPixelBufferGetWidth(buffer),
+                                  height: CVPixelBufferGetHeight(buffer),
+                                  bitsPerComponent: 8,
+                                  bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+                                    | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+
+        let t = Double(frame) / Double(total)
+        ctx.setFillColor(CGColor(red: 0.10, green: 0.12, blue: 0.18, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 1280, height: 720))
+        ctx.setFillColor(CGColor(red: 0.95, green: 0.45, blue: 0.20, alpha: 1))
+        ctx.fill(CGRect(x: 40 + t * 1000, y: 300, width: 200, height: 120))
+        return buffer
+    }
+
+    /// Glue the silent clip and the tone into one file, so the video fixture has
+    /// an audio track for "sans audio" and "audio seul".
+    private static func mux(video: URL, audio: URL, in directory: URL) async -> URL? {
+        let composition = AVMutableComposition()
+        let videoAsset = AVURLAsset(url: video)
+        let audioAsset = AVURLAsset(url: audio)
+        do {
+            let videoTracks = try await videoAsset.loadTracks(withMediaType: .video)
+            let audioTracks = try await audioAsset.loadTracks(withMediaType: .audio)
+            guard let videoTrack = videoTracks.first, let audioTrack = audioTracks.first,
+                  let v = composition.addMutableTrack(withMediaType: .video,
+                            preferredTrackID: kCMPersistentTrackID_Invalid),
+                  let a = composition.addMutableTrack(withMediaType: .audio,
+                            preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+            let videoDuration = try await videoAsset.load(.duration)
+            let audioDuration = try await audioAsset.load(.duration)
+            try v.insertTimeRange(CMTimeRange(start: .zero, duration: videoDuration),
+                                  of: videoTrack, at: .zero)
+            try a.insertTimeRange(CMTimeRange(start: .zero,
+                                              duration: CMTimeMinimum(videoDuration, audioDuration)),
+                                  of: audioTrack, at: .zero)
+        } catch {
+            return nil
+        }
+
+        let url = directory.appendingPathComponent("fixture.mov")
+        try? FileManager.default.removeItem(at: url)
+        guard let session = AVAssetExportSession(asset: composition,
+                                                 presetName: AVAssetExportPresetPassthrough)
+        else { return nil }
+        session.outputURL = url
+        session.outputFileType = .mov
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            session.exportAsynchronously { continuation.resume() }
+        }
+        return session.status == .completed ? url : nil
+    }
+
+    // MARK: -
+
+    private static func say(_ text: String) {
+        print(text)
+        fflush(stdout)
+    }
+}
