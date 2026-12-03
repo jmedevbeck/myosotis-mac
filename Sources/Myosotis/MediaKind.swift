@@ -20,6 +20,10 @@ enum MediaKind: String {
     /// to be *seen* -- and only a browser engine can show it as written.
     case web
     case pdf
+    /// A table or a payload: CSV, TSV, JSON. Its own kind because the text
+    /// ring would treat it as prose, and the point of these files is their
+    /// structure.
+    case data
     /// A camera raw file. macOS reads 29 of them, so this is a routing job.
     case raw
     case archive
@@ -35,7 +39,8 @@ enum MediaKind: String {
         case .web:      return L("web page")
         case .vector:   return L("vector drawing")
         case .pdf:      return "PDF"
-        case .raw:      return "RAW"
+        case .data:     return L("data")
+        case .raw:     return "RAW"
         case .archive:  return L("archive")
         case .other:    return L("file")
         }
@@ -59,6 +64,9 @@ enum MediaKind: String {
         // public.image as far as the system is concerned, so it used to land in
         // the image ring where ImageIO could not read a single one of them.
         if WebJobs.vectorExtensions.contains(ext) { return .vector }
+        // Before the type check: a CSV conforms to public.text, and would
+        // otherwise be offered as a document to lay out on paper.
+        if DataJobs.extensions.contains(ext) { return .data }
         if Archives.handles(url) { return .archive }
         if PDFJobs.documentExtensions.contains(ext) { return .document }
 

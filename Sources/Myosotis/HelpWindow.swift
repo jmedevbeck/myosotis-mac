@@ -227,7 +227,7 @@ final class HelpWindow {
 
         h(L("Three keys, three wheels"))
         l(L("⇧ Shift — convert: the formats this kind of file can become."))
-        l(L("⌃ Control — tools: compress, resize, extract, transcribe."))
+        l(L("⌃ Control — tools: compress, resize, extract, transcribe, read aloud."))
         l(L("⇧⌃ — actions: copy, move, reveal, park on the shelf."))
         l(L("⌘ and ⌥ are left alone, because the Finder already uses them during a drag."))
 
