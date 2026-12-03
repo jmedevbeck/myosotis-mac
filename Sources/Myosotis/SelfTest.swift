@@ -929,6 +929,21 @@ enum SelfTest {
         // La fenêtre d'aide ne doit jamais s'ouvrir pendant un autotest.
         let introSuppressed = await MainActor.run { HelpWindow.hasBeenSeen }
         check("l'autotest n'ouvre pas la fenêtre d'aide", introSuppressed)
+
+        // 0.13.0 ouvrait une fenêtre d'aide vide : la vue de texte avait un
+        // cadre nul, donc un conteneur de largeur nulle, donc aucun glyphe
+        // posé. « Il y a du texte dans le modèle » ne l'aurait pas vu — il
+        // faut mesurer ce qui est mis en page.
+        let body = await MainActor.run { HelpWindow.body().length }
+        check("la fenêtre d'aide a du texte (\(body) caractères)", body > 800)
+        let m = await MainActor.run { HelpWindow.measure(width: 460) }
+        check("il se met en page sur \(Int(m.height)) pt à 460 pt de large "
+              + "(glyphes \(m.glyphs), conteneur \(Int(m.container)), stocké \(m.stored))",
+              m.height > 400)
+        let tall = m.height
+        let narrow = await MainActor.run { HelpWindow.laidOutHeight(width: 380) }
+        check(String(format: "plus étroit, il est plus haut (%.0f pt à 380 pt)", narrow),
+              narrow > tall)
         ShelfStore.autoOpen = false
 
         let ghost = root.appendingPathComponent("jamais-existé.png")

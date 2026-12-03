@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.13.1** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.13.2** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -391,6 +391,25 @@ Animé à la main par un `Timer` à 60 Hz qui pousse une seule valeur de progres
 la vue, pas par Core Animation : la roue est une vue dessinée d'un bloc, et l'animation
 doit continuer à tourner alors qu'une autre app possède le glisser.
 
+## Le motion design
+
+`tools/motion/myosotis.html` — cinq scènes de cinq secondes, en boucle, à
+ouvrir dans un navigateur. Le geste, convertir, les outils, l'audio, les
+actions. Prévu pour être enregistré à l'écran (⇧⌘5, « Enregistrer une
+partie ») et posté tel quel.
+
+La roue n'y est pas redessinée à l'œil : les rayons (62 / 178), l'épaisseur du
+plomb (3 pt), les huit verres du thème « vitrail » et surtout le couloir à
+**distance constante** sont repris de `WheelView.swift`. Au radius `r`, le
+décalage angulaire vaut `asin(4,5 / r)` — c'est ce calcul, et pas un angle
+fixe, qui donne les bords parallèles. Si la roue est retouchée dans l'app, les
+constantes en tête du script sont les seules à reprendre.
+
+Trois partis pris de fond, parce que ce sont les trois choses que l'app fait et
+qu'on ne devine pas : la taille du résultat est annoncée **avant** de relâcher,
+l'original **reste** (il pâlit, il ne disparaît pas), et la transcription
+s'écrit en local.
+
 ## L'icône
 
 `Resources/mark.png` est le dessin d'origine : des traits clairs sur du
@@ -428,6 +447,31 @@ ce dessin : à 18 px le trait fin devient la même bouillie qu'à 16 px, alors q
 symbole est fait pour cette taille.
 
 ## La fenêtre « Comment ça marche »
+
+En 0.13.0 elle s'ouvrait **vide**. La cause n'est pas celle que j'ai cru
+d'abord : remonté à l'identique dans un banc d'essai, le `NSTextView` sans
+cadre se met en page très bien, parce que `contentView = scroll` le
+redimensionne au passage. Ce que je n'ai pas pu reproduire ici, je ne le
+raconte pas comme acquis.
+
+Ce qui est corrigé, et qui tient quelle que soit la cause :
+
+- la vue de texte est montée selon la recette complète — cadre de départ réel,
+  hauteur libre de croître, largeur épinglée sur la vue défilante, conteneur
+  qui suit cette largeur — au lieu d'un `NSTextView()` nu ;
+- TextKit 1 explicitement (`usingTextLayoutManager: false`), parce que TextKit 2
+  laisse `layoutManager` à nil et rend la hauteur immesurable ;
+- **le fond est peint, plus hérité.** `labelColor` est défini contre
+  `textBackgroundColor` : les apparier est la seule combinaison dont macOS
+  garantit la lisibilité dans les deux thèmes. Une fenêtre qui peint son fond et
+  laisse le texte en couleur dynamique espère que les deux s'accordent — et
+  c'est exactement ce qui a raté.
+
+Et un test qui l'aurait vu : il ne demande pas « y a-t-il du texte dans le
+modèle » (il y en avait : 2 082 caractères) mais **combien de points ce texte
+occupe une fois mis en page**. 989 pt à 460 de large, 1 176 pt à 380 — plus
+étroit, donc plus haut, ce qui vérifie au passage que le retour à la ligne suit
+la largeur.
 
 Rien dans cette app n'est devinable : pas d'icône dans le Dock, pas de fenêtre
 principale, et un geste — glisser puis tenir une touche — que personne ne

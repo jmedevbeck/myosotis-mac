@@ -60,29 +60,87 @@ final class HelpWindow {
 
     private func ensureWindow() -> NSWindow {
         if let window { return window }
-        let created = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 560),
+        let size = NSSize(width: 460, height: 560)
+        let created = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                                styleMask: [.titled, .closable, .resizable],
                                backing: .buffered, defer: false)
         created.title = L("How Myosotis works")
         created.isReleasedWhenClosed = false
         created.minSize = NSSize(width: 380, height: 320)
+        created.backgroundColor = .textBackgroundColor
 
-        let text = NSTextView()
-        text.isEditable = false
-        text.isSelectable = true
-        text.drawsBackground = false
-        text.textContainerInset = NSSize(width: 18, height: 16)
-        text.textStorage?.setAttributedString(Self.body())
-
-        let scroll = NSScrollView()
-        scroll.documentView = text
+        // Drawn, not inherited. A window that paints its own background and
+        // leaves the text transparent has to hope the two agree, and in 0.13.0
+        // they did not: dark panel, invisible text. `labelColor` is defined
+        // against `textBackgroundColor`, so pairing them is the one
+        // combination macOS guarantees legible in both themes.
+        let scroll = NSScrollView(frame: NSRect(origin: .zero, size: size))
         scroll.hasVerticalScroller = true
-        scroll.drawsBackground = false
+        scroll.drawsBackground = true
+        scroll.backgroundColor = .textBackgroundColor
         scroll.autohidesScrollers = true
+        scroll.autoresizingMask = [.width, .height]
+        scroll.documentView = Self.makeTextView(width: scroll.contentSize.width)
         created.contentView = scroll
 
         window = created
         return created
+    }
+
+    /// `NSTextView()` alone comes out blank in a scroll view, and that is not a
+    /// detail of style: its frame is zero, so its text container is zero wide,
+    /// so the layout manager has nowhere to put a single glyph. Setting it as
+    /// the document view does not resize it -- a scroll view scrolls its
+    /// document, it does not lay it out. Hence the empty window in 0.13.0.
+    ///
+    /// The five lines that matter: a real starting frame, a height free to grow,
+    /// a width pinned to the scroll view, and a container that tracks that
+    /// width.
+    static func makeTextView(width: CGFloat) -> NSTextView {
+        // TextKit 2 by default since macOS 13, and its `layoutManager` is nil
+        // until something forces the fallback -- which makes the height
+        // unmeasurable and the view's own sizing lazier than a plain window
+        // needs. This text is 2 000 characters of static prose; TextKit 1 lays
+        // it out eagerly and is the stack the recipe below was written for.
+        let text = NSTextView(usingTextLayoutManager: false)
+        text.frame = NSRect(x: 0, y: 0, width: width, height: 10)
+        text.isEditable = false
+        text.isSelectable = true
+        text.drawsBackground = false
+        text.textContainerInset = NSSize(width: 18, height: 16)
+        text.minSize = NSSize(width: 0, height: 0)
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                              height: CGFloat.greatestFiniteMagnitude)
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.containerSize =
+            NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        text.textContainer?.widthTracksTextView = true
+        text.textStorage?.setAttributedString(body())
+        return text
+    }
+
+    /// How tall the text lays out at a given width. Zero means nothing was
+    /// drawn, which is the whole bug this measures.
+    static func laidOutHeight(width: CGFloat) -> CGFloat {
+        measure(width: width).height
+    }
+
+    static func measure(width: CGFloat) -> (height: CGFloat, glyphs: Int,
+                                            container: CGFloat, stored: Int) {
+        let text = makeTextView(width: width)
+        guard let container = text.textContainer,
+              let manager = text.layoutManager else {
+            return (0, -1, -1, text.textStorage?.length ?? -2)
+        }
+        manager.ensureLayout(for: container)
+        let glyphs = manager.glyphRange(for: container)
+        let bounds = manager.boundingRect(forGlyphRange: glyphs, in: container)
+        return (max(bounds.height, text.frame.height),
+                glyphs.length,
+                container.size.width,
+                text.textStorage?.length ?? -2)
     }
 
     // MARK: - The text
@@ -109,7 +167,7 @@ final class HelpWindow {
         ])
     }
 
-    private static func body() -> NSAttributedString {
+    static func body() -> NSAttributedString {
         let out = NSMutableAttributedString()
         func h(_ s: String) { out.append(heading(s)) }
         func l(_ s: String) { out.append(line(s)) }
