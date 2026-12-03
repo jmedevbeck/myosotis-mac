@@ -1,10 +1,9 @@
-# Rosace Mac
+# Myosotis Mac
 
-Port macOS de [ROSACE](https://artefactlab.studio/fr/rosace/) (ARTEFACT LAB) : un
-convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu tiens
-une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
+Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
+tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.11.1** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.12.0** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -12,13 +11,13 @@ dossiers surveillés qui convertissent tout seuls, toute l'interface en
 **français ou en anglais**, et une mise à jour qui va se chercher elle-même sur
 GitHub.
 
-Dépôt : <https://github.com/jmedevbeck/rosace-mac>
+Dépôt : <https://github.com/jmedevbeck/myosotis-mac>
 
 ## Lancer
 
 ```
 ./build.sh
-open dist/Rosace.app
+open dist/Myosotis.app
 ```
 
 L'app vit dans la barre des menus (pas d'icône dans le Dock).
@@ -26,10 +25,10 @@ L'app vit dans la barre des menus (pas d'icône dans le Dock).
 Au premier lancement, macOS demande l'accès **Accessibilité**. Sans lui, pas de
 roue : c'est ce qui permet d'écouter la souris et les touches à l'échelle de la
 session. Réglages système → Confidentialité et sécurité → Accessibilité → cocher
-Rosace.
+Myosotis.
 
 > L'autorisation est liée à la signature du binaire. Comme `build.sh` signe en
-> ad-hoc, il faut re-cocher Rosace après chaque rebuild. Remplacer `-` par une
+> ad-hoc, il faut re-cocher Myosotis après chaque rebuild. Remplacer `-` par une
 > identité auto-signée stable dans `build.sh` règle ça.
 
 ## Utilisation
@@ -115,7 +114,7 @@ souris et une autre pour le clavier. Rebouger la souris reprend la main, parce
 que le pointeur a toujours raison.
 
 Les touches ne sont avalées que pendant que la roue est ouverte. Ailleurs,
-Rosace ne touche pas au clavier.
+Myosotis ne touche pas au clavier.
 
 **Deuxième anneau.** Laisser le curseur sur une pétale ~0,35 s ouvre ses réglages
 en arc au-dessus d'elle : qualité, largeur, débit, images par seconde. Un petit
@@ -140,7 +139,7 @@ exactement les octets qu'il écrirait sur disque (vérifié à l'octet, y compri
 17,7 Mpx). Rien n'est extrapolé — une première version estimait les grandes
 images depuis un proxy de 2048 px et se trompait de 88 %, parce que les octets
 JPEG ne suivent pas le nombre de pixels. À la place, un budget de 1 s par pétale :
-au-delà, Rosace n'affiche rien plutôt que de deviner. En pratique seul l'AVIF
+au-delà, Myosotis n'affiche rien plutôt que de deviner. En pratique seul l'AVIF
 dépasse ce budget (86 ms/Mpx mesurés, ~20× les autres formats) ; choisir une
 largeur dans le deuxième anneau le fait rentrer dedans.
 
@@ -202,7 +201,7 @@ garde le PDF.
 
 ### Séquences
 
-Glisser **une seule image** d'une séquence suffit : Rosace retrouve ses voisines
+Glisser **une seule image** d'une séquence suffit : Myosotis retrouve ses voisines
 (même préfixe, même padding, même extension) et traite le plan entier. Glisser
 plusieurs images prend exactement celles-là. Glisser un dossier prend la plus
 grosse séquence qu'il contient.
@@ -212,7 +211,7 @@ sans rien écrire. Utile avant un rendu : ffmpeg, lui, s'arrête au premier trou
 
 ## Mise à jour
 
-Rosace regarde ses propres releases GitHub : au lancement, puis au plus une fois
+Myosotis regarde ses propres releases GitHub : au lancement, puis au plus une fois
 toutes les six heures quand on ouvre le menu.
 
 Rien ne s'affiche tant qu'il n'y a rien. Quand il y a quelque chose, une ligne
@@ -220,7 +219,7 @@ apparaît dans le menu — **Mise à jour disponible — 0.12.0**. Pas de fenêt
 surgit, pas de badge : une ligne de plus, qu'on clique ou pas.
 
 Au clic : une confirmation, puis une petite fenêtre avec une barre qui se
-remplit, « Mise à jour terminée », et Rosace rouvre.
+remplit, « Mise à jour terminée », et Myosotis rouvre.
 
 ### Ce qui garde ça honnête
 
@@ -231,7 +230,7 @@ remplit, « Mise à jour terminée », et Rosace rouvre.
 | **`ditto`, jamais `unzip`** | c'est le seul qui préserve la signature d'un bundle. Avec `unzip`, la vérification échouerait pour la mauvaise raison. |
 | **Rien ne bouge avant d'avoir vérifié** | le téléchargement, le dépaquetage et le contrôle se font dans un dossier temporaire. L'app installée n'est touchée qu'après. |
 | **L'échange est un script** | un bundle ne peut pas se remplacer pendant que son exécutable tourne depuis lui. Un script attend la fin du processus, renomme l'ancienne, renomme la nouvelle, rouvre. Deux `mv` sur le même volume : la fenêtre où ni l'une ni l'autre n'est en place est aussi courte que possible. |
-| **Rien sur toi ne part** | la requête ne porte qu'un `User-Agent` « Rosace/version ». Pas de machine, pas d'identifiant, pas de compte. |
+| **Rien sur toi ne part** | la requête ne porte qu'un `User-Agent` « Myosotis/version ». Pas de machine, pas d'identifiant, pas de compte. |
 
 ### Publier une release
 
@@ -244,7 +243,7 @@ modifications traînent, construit, passe l'autotest, **vérifie que la signatur
 est bien celle que le moteur exige**, zippe avec `ditto` et crée la release.
 
 Les releases sont construites ici et pas sur un runner : l'app est signée avec
-le certificat local « Rosace Dev », et c'est exactement ce que le moteur de mise
+le certificat local « Myosotis Dev », et c'est exactement ce que le moteur de mise
 à jour contrôle. Un runner n'y a pas accès, donc une release construite là-bas
 ne pourrait jamais s'installer.
 
@@ -257,16 +256,16 @@ denoise. Les pétales concernées n'apparaissent simplement pas.
 brew install ffmpeg
 ```
 
-Puis quitter et rouvrir Rosace. La ligne du menu passe de « ffmpeg : absent » à
+Puis quitter et rouvrir Myosotis. La ligne du menu passe de « ffmpeg : absent » à
 « ffmpeg : prêt ». Cliquer sur cette ligne quand il est absent copie la commande
-et ouvre le Terminal — Rosace ne l'exécute pas elle-même : installer un logiciel
+et ouvre le Terminal — Myosotis ne l'exécute pas elle-même : installer un logiciel
 sur la machine de quelqu'un est sa décision, pas celle de l'app.
 
 **Ce n'est pas un codec à activer.** Vérifié sur macOS 27.2 : ImageIO *lit* le
 WebP mais ne sait pas l'*écrire*. Il écrit 22 types, WEBP n'en fait pas partie.
 Il n'y a donc rien à cocher dans le système ; ffmpeg est la seule voie.
 
-Rosace le cherche dans le bundle, puis `/opt/homebrew/bin`, `/usr/local/bin` et
+Myosotis le cherche dans le bundle, puis `/opt/homebrew/bin`, `/usr/local/bin` et
 `/opt/local/bin`. Une app lancée depuis le Finder n'hérite pas du `PATH` du
 shell, d'où les chemins en dur.
 
@@ -314,6 +313,28 @@ Géométrie inchangée par ailleurs : moyeu 62 pt, pétale jusqu'à 178 pt, rég
 192 à 252 pt, panneau 560 pt. Coins à 0 pt (droits) ou 14 pt (arrondis), 9 pt pour les
 tuiles de réglages.
 
+### Le cœur, et pourquoi il n'est plus un rond
+
+Le moyeu était un disque de rayon 62 pt. L'arc intérieur des pétales est lui aussi
+à 62 pt, et le moyeu est dessiné en dernier : son remplissage et son trait se
+posaient donc **pile sur le contour intérieur des pétales** et le coupaient.
+
+Maintenant le cœur repose sur un cercle de 57,5 pt — une demi-largeur de canal en
+retrait. L'air autour de lui fait donc 4,5 pt, exactement comme entre deux pétales,
+et aucun contour n'est recouvert.
+
+Et il pousse **une pointe dans chaque canal**, une par frontière entre deux pétales,
+donc autant de pointes que de pétales : le centre suit la roue au lieu d'être posé
+dessus. La pointe est large au pied, sous 62 pt, là où aucun pétale n'existe encore,
+et fine au-dessus, là où elle doit passer entre deux pétales. Son profil est
+`5,5 × (1 − u)²` jusqu'à 72 pt.
+
+Comme le canal est une **distance** constante et non un angle, la place qu'a une
+pointe ne dépend pas du nombre de pétales : le même profil est bon de 2 à 12. Ce
+n'est pas une supposition, c'est mesuré — il reste **1,90 pt** d'air entre la pointe
+et le bord du pétale, et l'autotest redessine la roue hors écran pour vérifier au
+pixel que la pointe est bien là et qu'il y a du vide des deux côtés.
+
 ### L'éclosion, en trois temps
 
 Durée totale 460 ms, 260 ms quand on change d'anneau en cours de glisser.
@@ -327,6 +348,22 @@ Durée totale 460 ms, 260 ms quand on change d'anneau en cours de glisser.
 Animé à la main par un `Timer` à 60 Hz qui pousse une seule valeur de progression dans
 la vue, pas par Core Animation : la roue est une vue dessinée d'un bloc, et l'animation
 doit continuer à tourner alors qu'une autre app possède le glisser.
+
+## L'icône
+
+`Resources/mark.png` est le dessin d'origine : des traits clairs sur du
+transparent, donc fait pour un fond sombre. `tools/make-icon.sh` en fabrique
+`Resources/AppIcon.icns`. Il recadre d'abord sur l'encre — le fichier source a de
+larges marges vides, sans quoi la fleur sortirait minuscule au centre — puis pose
+le dessin sur un carré arrondi aux proportions macOS, dégradé sombre.
+
+À 16 px le trait fin devient illisible ; c'est inhérent au dessin au trait et ce
+n'est pas corrigé. À 32 px ça passe, au-delà c'est net. L'app est un item de barre
+de menus, donc le 16 px ne sort quasiment jamais.
+
+L'icône de la barre des menus reste le symbole système `circle.hexagongrid`, pas
+ce dessin : à 18 px le trait fin devient la même bouillie qu'à 16 px, alors que le
+symbole est fait pour cette taille.
 
 ## PDF
 
@@ -394,7 +431,7 @@ plus et la recette est marquée périmée au lieu de tirer la mauvaise pétale.
 ## Deux langues
 
 L'interface est en français ou en anglais. **Menu de barre → Langue** : *Suivre
-le système*, *Français*, *English*. Par défaut Rosace suit le système : une
+le système*, *Français*, *English*. Par défaut Myosotis suit le système : une
 langue système qui commence par `fr` donne le français, tout le reste l'anglais.
 
 Le choix est appliqué tout de suite. Les titres du menu ont été résolus au
@@ -404,7 +441,7 @@ même façon.
 
 ### Pourquoi une table Swift et pas des `.strings`
 
-Rosace n'a pas de projet Xcode : le bundle est assemblé à la main par
+Myosotis n'a pas de projet Xcode : le bundle est assemblé à la main par
 `build.sh`. Deux conséquences.
 
 | | |
@@ -454,7 +491,7 @@ n'écrit rien — elle ne se rabat pas sur le réseau.
 | **Icône** | `.icns` par `iconutil`, les dix faces de 16 à 1024 px, @2x comprises. Le writer `.icns` d'ImageIO laisse tomber 64 et 1024 sans rien dire (mesuré) : il ne sert que de secours, et les tests disent lequel des deux a tourné. `.ico` par ImageIO, six tailles de 16 à 256. Une image non carrée est centrée sur de la transparence, pas déformée. |
 | **GIF animé** | écrit par ImageIO, donc sans rien à installer. Depuis une vidéo (`AVAssetImageGenerator`), depuis une séquence EXR, ou depuis plusieurs images glissées ensemble. Plafonné à 300 images ; une séquence plus longue est échantillonnée, pas tronquée. Les délais GIF sont en centièmes de seconde, donc 12 i/s devient 0,08 s. ffmpeg construit une meilleure palette et reste proposé en réglage quand il est là. |
 | **PSD** | en réglage de la pétale TIFF. ImageIO sait l'écrire ; une couche, pas un montage. |
-| **AirDrop / Déplacer / Terminal** | `NSSharingService(named: .sendViaAirDrop)`, un `NSOpenPanel` de dossier puis `moveItem` (qui copie-puis-délie tout seul d'un volume à l'autre), et `Terminal.app` — pas iTerm : il n'y a pas de « terminal par défaut » à demander au système. Les trois activent l'app, parce qu'une feuille de partage et un sélecteur de fichier veulent une app au premier plan, et que Rosace n'a normalement aucune fenêtre. Le message dit « AirDrop ouvert », pas « envoyé » : ce qui part ensuite est entre l'utilisateur et l'autre machine. |
+| **AirDrop / Déplacer / Terminal** | `NSSharingService(named: .sendViaAirDrop)`, un `NSOpenPanel` de dossier puis `moveItem` (qui copie-puis-délie tout seul d'un volume à l'autre), et `Terminal.app` — pas iTerm : il n'y a pas de « terminal par défaut » à demander au système. Les trois activent l'app, parce qu'une feuille de partage et un sélecteur de fichier veulent une app au premier plan, et que Myosotis n'a normalement aucune fenêtre. Le message dit « AirDrop ouvert », pas « envoyé » : ce qui part ensuite est entre l'utilisateur et l'autre machine. |
 | **Archives** | `.zip` par `ditto` (il garde les forks), `.tar` / `.tgz` / `.tbz` / `.txz` / `.tar.gz` par `tar`. Un `.gz` seul n'est pas une archive et n'est pas proposé. L'extraction crée un dossier à côté, jamais par-dessus : deux extractions de suite donnent `nom` puis `nom (1)`. « Lister » copie la liste dans le presse-papier, parce qu'une carte de résultat ne peut pas la contenir. |
 
 ## Choix techniques
@@ -501,7 +538,7 @@ sur un calcul de bitrate maison.
 ## Tests
 
 ```
-./build.sh && dist/Rosace.app/Contents/MacOS/Rosace --selftest /tmp/rosace-test
+./build.sh && dist/Myosotis.app/Contents/MacOS/Myosotis --selftest /tmp/myosotis-test
 ```
 
 Douze phases, sortie 0 si tout passe :
@@ -549,7 +586,7 @@ Douze phases, sortie 0 si tout passe :
 7. **Clavier** — le mapping lu depuis de vrais `CGEvent`, donc par code de
    touche et pas par caractère : les quatre flèches, Espace, ⇥, ⏎ et celui du
    pavé numérique, ⎋, et une lettre qui ne doit **rien** faire ni être avalée.
-   Plus le marquage de l'Échap que Rosace poste elle-même : sans lui il se
+   Plus le marquage de l'Échap que Myosotis poste elle-même : sans lui il se
    lirait comme une annulation de l'utilisateur et la roue se fermerait à
    chaque lancement. Puis la **règle de déplacement** elle-même, visée sur les
    angles de la vue et pas sur des degrés écrits à la main : sur une roue de 8
@@ -639,37 +676,38 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 
 | | |
 |---|---|
-| `Sources/Rosace/main.swift` | point d'entrée, `--selftest` ou app normale |
-| `Sources/Rosace/AppController.swift` | item de barre de menus, permission, câblage |
-| `Sources/Rosace/DragMonitor.swift` | event tap + lecture du presse-papier de glisser |
-| `Sources/Rosace/WheelController.swift` | le `NSPanel` flottant, coordonnées, temporisation du survol |
-| `Sources/Rosace/WheelView.swift` | dessin de la roue, découpage des quartiers, éclosion, hit test |
-| `Sources/Rosace/Strings.swift` | la table de traduction et `L("…")` |
-| `Sources/Rosace/Theme.swift` | Nuit / Vitrail / Spectre, angles droits ou arrondis, persistance |
-| `Sources/Rosace/ThemeSwatch.swift` | les vignettes d'aperçu du menu Apparence |
-| `Sources/Rosace/Updater.swift` | releases GitHub, signature, échange du bundle |
-| `Sources/Rosace/UpdateController.swift` | la ligne du menu, la confirmation, la barre |
-| `Sources/Rosace/MediaKind.swift` | image / RAW / vidéo / audio / séquence / document / PDF / archive |
-| `Sources/Rosace/Petals.swift` | les anneaux et leurs options, par type de média |
-| `Sources/Rosace/Converter.swift` | dispatcher async, chemins de sortie, ffmpeg, ZIP |
-| `Sources/Rosace/ImageJobs.swift` | ImageIO |
-| `Sources/Rosace/AVJobs.swift` | AVFoundation / VideoToolbox / CoreAudio |
-| `Sources/Rosace/PDFJobs.swift` | CoreGraphics, PDFKit, système de texte d'AppKit |
-| `Sources/Rosace/IconJobs.swift` | `.icns` par iconutil, `.ico` par ImageIO |
-| `Sources/Rosace/GIFJobs.swift` | GIF animé par ImageIO, depuis vidéo / séquence / images |
-| `Sources/Rosace/Archives.swift` | extraire et lister, par `ditto` et `tar` |
-| `Sources/Rosace/SpeechJobs.swift` | transcription hors-ligne, TXT et SRT |
-| `Sources/Rosace/FileActions.swift` | AirDrop, déplacer vers…, Terminal ici |
-| `Sources/Rosace/Shelf.swift` | l'étagère : stockage, panneau, glisser sortant |
-| `Sources/Rosace/Recipes.swift` | une pétale nommée et gardée |
-| `Sources/Rosace/FolderWatcher.swift` | un flux FSEvents par dossier |
-| `Sources/Rosace/WatchedFolders.swift` | stockage + conversion à l'arrivée |
-| `Sources/Rosace/Settings.swift` | sort de l'original, dernière action rejouable |
-| `Sources/Rosace/FrameSequence.swift` | détection de séquence, padding, trous |
-| `Sources/Rosace/SequenceJobs.swift` | séquence → film, stills, planche contact |
-| `Sources/Rosace/SizeEstimator.swift` | taille attendue, avec son niveau de confiance |
-| `Sources/Rosace/ToastController.swift` | carte de progression / résultat |
-| `Sources/Rosace/SelfTest.swift` | fixtures, matrice, géométrie, vérifications |
+| `Sources/Myosotis/main.swift` | point d'entrée, `--selftest` ou app normale |
+| `Sources/Myosotis/AppController.swift` | item de barre de menus, permission, câblage |
+| `Sources/Myosotis/DragMonitor.swift` | event tap + lecture du presse-papier de glisser |
+| `Sources/Myosotis/WheelController.swift` | le `NSPanel` flottant, coordonnées, temporisation du survol |
+| `Sources/Myosotis/WheelView.swift` | dessin de la roue, découpage des quartiers, éclosion, hit test |
+| `Sources/Myosotis/Strings.swift` | la table de traduction et `L("…")` |
+| `Sources/Myosotis/Theme.swift` | Nuit / Vitrail / Spectre, angles droits ou arrondis, persistance |
+| `Sources/Myosotis/ThemeSwatch.swift` | les vignettes d'aperçu du menu Apparence |
+| `tools/make-icon.swift` | fabrique `AppIcon.icns` à partir de `Resources/mark.png` |
+| `Sources/Myosotis/Updater.swift` | releases GitHub, signature, échange du bundle |
+| `Sources/Myosotis/UpdateController.swift` | la ligne du menu, la confirmation, la barre |
+| `Sources/Myosotis/MediaKind.swift` | image / RAW / vidéo / audio / séquence / document / PDF / archive |
+| `Sources/Myosotis/Petals.swift` | les anneaux et leurs options, par type de média |
+| `Sources/Myosotis/Converter.swift` | dispatcher async, chemins de sortie, ffmpeg, ZIP |
+| `Sources/Myosotis/ImageJobs.swift` | ImageIO |
+| `Sources/Myosotis/AVJobs.swift` | AVFoundation / VideoToolbox / CoreAudio |
+| `Sources/Myosotis/PDFJobs.swift` | CoreGraphics, PDFKit, système de texte d'AppKit |
+| `Sources/Myosotis/IconJobs.swift` | `.icns` par iconutil, `.ico` par ImageIO |
+| `Sources/Myosotis/GIFJobs.swift` | GIF animé par ImageIO, depuis vidéo / séquence / images |
+| `Sources/Myosotis/Archives.swift` | extraire et lister, par `ditto` et `tar` |
+| `Sources/Myosotis/SpeechJobs.swift` | transcription hors-ligne, TXT et SRT |
+| `Sources/Myosotis/FileActions.swift` | AirDrop, déplacer vers…, Terminal ici |
+| `Sources/Myosotis/Shelf.swift` | l'étagère : stockage, panneau, glisser sortant |
+| `Sources/Myosotis/Recipes.swift` | une pétale nommée et gardée |
+| `Sources/Myosotis/FolderWatcher.swift` | un flux FSEvents par dossier |
+| `Sources/Myosotis/WatchedFolders.swift` | stockage + conversion à l'arrivée |
+| `Sources/Myosotis/Settings.swift` | sort de l'original, dernière action rejouable |
+| `Sources/Myosotis/FrameSequence.swift` | détection de séquence, padding, trous |
+| `Sources/Myosotis/SequenceJobs.swift` | séquence → film, stills, planche contact |
+| `Sources/Myosotis/SizeEstimator.swift` | taille attendue, avec son niveau de confiance |
+| `Sources/Myosotis/ToastController.swift` | carte de progression / résultat |
+| `Sources/Myosotis/SelfTest.swift` | fixtures, matrice, géométrie, vérifications |
 | `Resources/en.lproj`, `fr.lproj` | les seules chaînes que le système lit lui-même |
 | `tools/check-strings.sh` | clés `L("…")` des sources ↔ table de traduction |
 | `tools/make-signing-identity.sh` | le certificat qui fait survivre l'autorisation |
@@ -691,8 +729,8 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 
 ## Licence
 
-Code du port : à définir. ROSACE est une app d'ARTEFACT LAB — **l'accord n'a pas
-été vérifié** et ce dépôt est public depuis le 3 décembre 2026. À régler.
+Code : à définir. Le dépôt est public depuis le 3 décembre 2026 sans licence
+écrite, ce qui veut dire « tous droits réservés » par défaut. À régler.
 
 ffmpeg n'est pas embarqué : il s'installe par Homebrew, chez l'utilisateur. Sa
 licence ne porte donc pas sur ce qui est distribué ici. Si un binaire finissait

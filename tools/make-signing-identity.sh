@@ -1,5 +1,5 @@
 #!/bin/bash
-# Creates a self-signed code-signing certificate called "Rosace Dev", once.
+# Creates a self-signed code-signing certificate called "Myosotis Dev", once.
 #
 # Why: without a certificate, build.sh signs ad-hoc, and macOS keys the
 # Accessibility grant to the binary's cdhash -- so every rebuild silently
@@ -10,7 +10,7 @@
 # signing) and the login keychain one (to let codesign use the key unattended).
 set -euo pipefail
 
-NAME="Rosace Dev"
+NAME="Myosotis Dev"
 
 # macOS's own openssl is LibreSSL, and it writes a PKCS12 that
 # Security.framework reads. Homebrew's OpenSSL 4 writes one it refuses --
@@ -21,7 +21,7 @@ OPENSSL=/usr/bin/openssl
 # A throwaway password rather than an empty one: an empty PKCS12 password is a
 # known source of MAC-verification failures. The file lives in $WORK and dies
 # with it, and it never reaches the keychain.
-P12PASS="rosace-$RANDOM$RANDOM$RANDOM"
+P12PASS="myosotis-$RANDOM$RANDOM$RANDOM"
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "$NAME"; then
   echo "« $NAME » existe déjà. Rien à faire."
   exit 0
@@ -75,4 +75,4 @@ sudo security add-trusted-cert -d -r trustRoot -p codeSign \
 
 echo
 security find-identity -v -p codesigning
-echo "Fait. Relance ./build.sh, puis coche Rosace une dernière fois."
+echo "Fait. Relance ./build.sh, puis coche Myosotis une dernière fois."

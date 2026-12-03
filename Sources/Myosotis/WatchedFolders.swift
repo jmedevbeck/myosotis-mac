@@ -105,10 +105,10 @@ enum WatchedFolders {
 @MainActor
 final class FolderService {
 
-    private static let log = Logger(subsystem: "dev.local.rosace", category: "watch")
+    private static let log = Logger(subsystem: "dev.local.myosotis", category: "watch")
 
     private var watchers: [UUID: FolderWatcher] = [:]
-    private let queue = DispatchQueue(label: "dev.local.rosace.watch")
+    private let queue = DispatchQueue(label: "dev.local.myosotis.watch")
     /// One at a time. Converting four files at once on a laptop is slower than
     /// doing them in turn, and the progress card can only say one thing.
     private var working = false

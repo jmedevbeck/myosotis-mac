@@ -6,11 +6,11 @@ cd "$(dirname "$0")/.."
 python3 - <<'PY'
 import re, glob, sys
 used = set()
-for f in glob.glob('Sources/Rosace/*.swift'):
+for f in glob.glob('Sources/Myosotis/*.swift'):
     if f.endswith(('Strings.swift', 'SelfTest.swift')): continue
     for m in re.finditer(r'\bL\(\s*"((?:[^"\\]|\\.)*)"', open(f, encoding='utf-8').read()):
         used.add(m.group(1))
-src = open('Sources/Rosace/Strings.swift', encoding='utf-8').read()
+src = open('Sources/Myosotis/Strings.swift', encoding='utf-8').read()
 indirect = set(re.findall(r'"([^"]+)"', src.split('indirectKeys = [',1)[1].split(']',1)[0]))
 body = src.split('static let french: [String: String] = [',1)[1]
 keys = set(m.group(1) for m in re.finditer(r'^\s*"((?:[^"\\]|\\.)*)":', body, re.M))

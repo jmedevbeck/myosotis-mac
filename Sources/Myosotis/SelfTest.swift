@@ -5,7 +5,7 @@ import CryptoKit
 import ImageIO
 import PDFKit
 
-/// `Rosace --selftest [dossier]` builds its own fixtures and fires every petal —
+/// `Myosotis --selftest [dossier]` builds its own fixtures and fires every petal —
 /// and every petal option — at them, then checks the wheel's geometry.
 /// Nothing here runs in the normal app.
 enum SelfTest {
@@ -15,7 +15,7 @@ enum SelfTest {
     private static var skips = 0
 
     /// Any input file a petal left different from how it found it. Must stay
-    /// empty: Rosace writes beside the source and never touches it.
+    /// empty: Myosotis writes beside the source and never touches it.
     private static var touchedSources: [String] = []
 
     static func run(in directory: URL) async -> Int32 {
@@ -127,6 +127,7 @@ enum SelfTest {
         say("=== CLAVIER DANS LA ROUE ===")
         keyboardChecks()
         await navigationChecks()
+        await heartChecks()
 
         say("")
         say("=== TRANSCRIPTION ===")
@@ -243,7 +244,7 @@ enum SelfTest {
     /// recoverable. Cleans up after itself so the user's Trash is left as found.
     private static func originalsPolicy(in root: URL) {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let victim = root.appendingPathComponent("rosace-test-original.txt")
+        let victim = root.appendingPathComponent("myosotis-test-original.txt")
         guard (try? "jetable".write(to: victim, atomically: true, encoding: .utf8)) != nil
         else {
             check("fichier de test créé", false)
@@ -620,7 +621,7 @@ enum SelfTest {
             {"tag_name":"v0.11.0","html_url":"https://github.com/x/y/releases/tag/v0.11.0",
              "draft":false,
              "assets":[{"name":"notes.txt","browser_download_url":"https://e/notes.txt"},
-                       {"name":"Rosace-0.11.0.zip","browser_download_url":"https://e/R.zip"}]}
+                       {"name":"Myosotis-0.11.0.zip","browser_download_url":"https://e/R.zip"}]}
             """)
         let release = Updater.release(fromJSON: good)
         check("la release se lit", release?.version == "0.11.0")
@@ -661,7 +662,7 @@ enum SelfTest {
         // app that had already been replaced must not get to vouch for its own
         // replacement.
         check("l'exigence de signature nomme l'identifiant et le certificat",
-              Updater.requirement.contains("dev.local.rosace")
+              Updater.requirement.contains("dev.local.myosotis")
                   && Updater.requirement.contains("certificate leaf"))
     }
 
@@ -682,7 +683,7 @@ enum SelfTest {
         check("⎋ annule", key(53) == .cancel)
         check("une lettre ne fait rien (et n'est pas avalée)", key(0) == nil)
 
-        // The Escape Rosace posts itself comes back through the tap. Without the
+        // The Escape Myosotis posts itself comes back through the tap. Without the
         // marker it would read as the user cancelling, and the wheel would
         // close on every commit.
         guard let ours = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState),
@@ -696,6 +697,33 @@ enum SelfTest {
         ours.setIntegerValueField(.eventSourceUserData, value: DragMonitor.markerForTests)
         check("le nôtre porte sa marque",
               ours.getIntegerValueField(.eventSourceUserData) == DragMonitor.markerForTests)
+    }
+
+    /// The heart puts one point in each channel. It has to pass between two
+    /// petals without ever touching one, whatever the petal count.
+    private static func heartChecks() async {
+        let (air, same) = await MainActor.run { () -> (CGFloat, Bool) in
+            let view = WheelView(frame: NSRect(x: 0, y: 0,
+                                               width: WheelView.diameter,
+                                               height: WheelView.diameter))
+            view.petals = (0..<6).map { Petal(label: "P\($0)", sub: nil, action: .copyPath) }
+            let reference = view.heartClearance
+            var stable = true
+            // The channel is a constant distance, so this margin should not
+            // depend on the petal count. Checked, not assumed.
+            for count in 2...12 {
+                view.petals = (0..<count).map {
+                    Petal(label: "P\($0)", sub: nil, action: .copyPath)
+                }
+                if abs(view.heartClearance - reference) > 0.0001 { stable = false }
+            }
+            return (reference, stable)
+        }
+        say("")
+        say("=== LE CŒUR DE LA ROUE ===")
+        check("la pointe garde de l'air au bord du pétale (\(String(format: "%.2f", air)) pt)",
+              air > 0.5)
+        check("la marge ne bouge pas de 2 à 12 pétales", same)
     }
 
     /// The arrows read against the layout, which is the whole point: on the
@@ -1023,8 +1051,8 @@ enum SelfTest {
 
         let language = SpeechJobs.canTranscribe("fr-FR") ? "fr-FR" : "en-US"
         let sentence = language == "fr-FR"
-            ? "Bonjour. Ceci est un test de transcription. Rosace écrit le texte à côté du fichier."
-            : "Hello. This is a transcription test. Rosace writes the text next to the file."
+            ? "Bonjour. Ceci est un test de transcription. Myosotis écrit le texte à côté du fichier."
+            : "Hello. This is a transcription test. Myosotis writes the text next to the file."
         guard let spoken = makeSpeech(sentence, in: root) else {
             check("fixture parlée fabriquée par say", false)
             return
@@ -1038,7 +1066,7 @@ enum SelfTest {
             let text = (try? String(contentsOf: written, encoding: .utf8)) ?? ""
             check("le texte n'est pas vide", !text.isEmpty)
             // One distinctive word is enough: asking for the sentence word for
-            // word would be testing the recogniser, not Rosace.
+            // word would be testing the recogniser, not Myosotis.
             let needle = language == "fr-FR" ? "transcription" : "transcription"
             check("le mot « \(needle) » est reconnu",
                   text.lowercased().contains(needle))
@@ -1504,9 +1532,22 @@ enum SelfTest {
             check("rien au-delà de la roue", alpha(90, Double(m.optionOuter) + 40) < 0.05)
             // The channel runs along the boundary between two petals. Empty at
             // both ends means it really is a channel and not a wedge.
+            //
+            // The low sample used to sit at inner + 8. It cannot any more: the
+            // heart now sends a point up each channel on purpose, so that spot
+            // is painted by design. Sampled above the point's reach instead,
+            // where only a petal fanning out could put anything -- which is the
+            // property this check was always about.
             let boundary = 90 - stepDegrees / 2
             check("couloir vide près du moyeu",
-                  alpha(boundary, Double(m.inner) + 8) < 0.05)
+                  alpha(boundary, Double(m.inner) + 20) < 0.05)
+            // And the point itself: present on the ray, with air on both sides
+            // before the petals' edges. Eyeballing the shape is not enough --
+            // a point one pixel too wide would paint over a petal's outline.
+            check("la pointe du cœur occupe le canal", alpha(boundary, 66) > 0.5)
+            let aside = asin(3.0 / 66) * 180 / .pi
+            check("de l'air à gauche de la pointe", alpha(boundary - aside, 66) < 0.05)
+            check("de l'air à droite de la pointe", alpha(boundary + aside, 66) < 0.05)
             check("couloir vide près de la pointe",
                   alpha(boundary, Double(m.outer) - 8) < 0.05)
         } else {
@@ -1555,7 +1596,7 @@ enum SelfTest {
               DragMonitor.ring(for: [.maskAlternate, .maskShift]) == nil)
         check("⌘ laissé au Finder, qui déplace",
               DragMonitor.ring(for: [.maskCommand]) == nil)
-        check("sans modificateur, Rosace ne fait rien",
+        check("sans modificateur, Myosotis ne fait rien",
               DragMonitor.ring(for: []) == nil)
 
                 // The bloom is decoration: it must never move the target under the mouse.
@@ -1734,7 +1775,7 @@ enum SelfTest {
     /// Word -> PDF path is exercised on a real file of that format.
     @MainActor
     private static func makeDocument(in directory: URL, format: TextOut) -> URL? {
-        let body = NSMutableAttributedString(string: "Rosace\n", attributes: [
+        let body = NSMutableAttributedString(string: "Myosotis\n", attributes: [
             .font: NSFont.boldSystemFont(ofSize: 22),
             .foregroundColor: NSColor.black
         ])

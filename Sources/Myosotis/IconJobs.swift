@@ -70,7 +70,7 @@ enum IconJobs {
 
     private static func writeWithIconutil(_ image: CGImage, to output: URL) -> URL? {
         let staging = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rosace-icon-\(UUID().uuidString)")
+            .appendingPathComponent("myosotis-icon-\(UUID().uuidString)")
         let iconset = staging.appendingPathComponent("icon.iconset")
         defer { try? FileManager.default.removeItem(at: staging) }
         guard (try? FileManager.default.createDirectory(

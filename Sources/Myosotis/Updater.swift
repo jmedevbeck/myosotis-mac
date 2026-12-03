@@ -9,15 +9,15 @@ import OSLog
 /// else about the transport is trusted.
 enum Updater {
 
-    static let repository = "jmedevbeck/rosace-mac"
+    static let repository = "jmedevbeck/myosotis-mac"
 
     /// `codesign -d -r-` on a build signed by tools/make-signing-identity.sh.
     /// Hard-coded on purpose: asking the running app for its own requirement
     /// would let a replaced app vouch for its replacement.
     static let requirement =
-        "identifier \"dev.local.rosace\" and certificate leaf = H\"c48bc5fcf1751ef5348f839d7ae4a643ae5a2380\""
+        "identifier \"dev.local.myosotis\" and certificate leaf = H\"c48bc5fcf1751ef5348f839d7ae4a643ae5a2380\""
 
-    static let log = Logger(subsystem: "dev.local.rosace", category: "update")
+    static let log = Logger(subsystem: "dev.local.myosotis", category: "update")
 
     struct Release: Equatable {
         let version: String
@@ -91,7 +91,7 @@ enum Updater {
         request.timeoutInterval = 15
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         // A plain product name. Nothing about the machine or whoever runs it.
-        request.setValue("Rosace/\(installed)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Myosotis/\(installed)", forHTTPHeaderField: "User-Agent")
 
         guard let (data, response) = try? await URLSession.shared.data(for: request)
         else { return .failure(.offline) }
@@ -117,13 +117,13 @@ enum Updater {
         -> Task<URL, Error> {
         Task.detached {
             let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("rosace-update-\(UUID().uuidString)")
+                .appendingPathComponent("myosotis-update-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: scratch,
                                                     withIntermediateDirectories: true)
 
             var request = URLRequest(url: release.download)
             request.timeoutInterval = 120
-            request.setValue("Rosace/\(release.version)", forHTTPHeaderField: "User-Agent")
+            request.setValue("Myosotis/\(release.version)", forHTTPHeaderField: "User-Agent")
 
             // A download delegate rather than the byte stream: the stream
             // yields one byte at a time, which is millions of awaits for a
@@ -136,7 +136,7 @@ enum Updater {
             }
             progress(1)
 
-            let zip = scratch.appendingPathComponent("Rosace.zip")
+            let zip = scratch.appendingPathComponent("Myosotis.zip")
             try FileManager.default.moveItem(at: file, to: zip)
 
             // ditto, not unzip: it is the one that keeps a bundle's signature
@@ -228,7 +228,7 @@ enum Updater {
     /// so the window where neither is in place is as short as it can be.
     static func swapAndRelaunch(staged: URL, installed: URL) throws {
         let script = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("rosace-swap-\(UUID().uuidString).sh")
+            .appendingPathComponent("myosotis-swap-\(UUID().uuidString).sh")
         let text = """
             #!/bin/bash
             set -e

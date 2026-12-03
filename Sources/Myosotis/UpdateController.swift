@@ -71,7 +71,7 @@ final class UpdateController {
         }
         let alert = NSAlert()
         alert.messageText = L("Install version %@?", release.version)
-        alert.informativeText = L("Rosace will download it, replace itself and reopen. It takes a few seconds.")
+        alert.informativeText = L("Myosotis will download it, replace itself and reopen. It takes a few seconds.")
         alert.addButton(withTitle: L("Install"))
         alert.addButton(withTitle: L("Later"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -87,10 +87,10 @@ final class UpdateController {
             case .success(let release):
                 self.lastCheck = Date()
                 self.available = release
-                if let release {
+                if release != nil {
                     self.clicked()
                 } else {
-                    self.say(L("Rosace is up to date"))
+                    self.say(L("Myosotis is up to date"))
                 }
             case .failure:
                 self.say(L("Could not reach GitHub"))
@@ -153,7 +153,7 @@ final class UpdateController {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 104),
                             styleMask: [.titled, .utilityWindow],
                             backing: .buffered, defer: false)
-        panel.title = L("Updating Rosace")
+        panel.title = L("Updating Myosotis")
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
 

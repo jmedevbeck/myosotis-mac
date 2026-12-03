@@ -2,7 +2,7 @@ import AppKit
 
 /// What happens to the file that was dragged, once its conversion has succeeded.
 enum OriginalPolicy: String, CaseIterable {
-    /// Leave it exactly where it is. The default, and what Rosace did before.
+    /// Leave it exactly where it is. The default, and what Myosotis did before.
     case keep
     /// Move it to the Trash. Never an unlink: a wrong call has to be undoable.
     case trash

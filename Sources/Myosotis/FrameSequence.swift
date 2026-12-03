@@ -1,6 +1,7 @@
 import Foundation
 
-/// An image sequence seen as one shot, the way ROSACE treats EXR and DPX.
+/// An image sequence seen as one shot: EXR and DPX frames belong to a take,
+/// not to themselves.
 struct FrameSequence {
 
     /// Extensions that make a drag a sequence rather than a lone image.

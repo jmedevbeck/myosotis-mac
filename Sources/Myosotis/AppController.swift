@@ -6,7 +6,7 @@ import OSLog
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate {
 
-    private static let log = Logger(subsystem: "dev.local.rosace", category: "permission")
+    private static let log = Logger(subsystem: "dev.local.myosotis", category: "permission")
 
     private var statusItem: NSStatusItem!
     private var autoOpenItem: NSMenuItem?
@@ -49,7 +49,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.image = NSImage(systemSymbolName: "circle.hexagongrid",
-                                   accessibilityDescription: "Rosace")
+                                   accessibilityDescription: "Myosotis")
             button.image?.isTemplate = true
         }
 
@@ -117,7 +117,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         menu.addItem(accessibility)
 
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: L("Quit Rosace"), action: #selector(quit), keyEquivalent: "q")
+        let quit = NSMenuItem(title: L("Quit Myosotis"), action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
 
@@ -128,13 +128,13 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     private func refreshState() {
         if monitor.isRunning {
-            stateItem.title = L("Rosace — idle")
+            stateItem.title = L("Myosotis — idle")
         } else if DragMonitor.hasAccessibilityPermission() {
             // Ticked in System Settings, yet the tap was refused. Almost always a
             // grant recorded against an earlier build's ad-hoc signature.
-            stateItem.title = L("Rosace — allowed, but the tap is refused")
+            stateItem.title = L("Myosotis — allowed, but the tap is refused")
         } else {
-            stateItem.title = L("Rosace — access refused")
+            stateItem.title = L("Myosotis — access refused")
         }
     }
 
@@ -267,14 +267,14 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     /// What ffmpeg buys, and the one command that installs it.
     ///
-    /// Rosace never runs it itself: installing software on someone's machine is
+    /// Myosotis never runs it itself: installing software on someone's machine is
     /// their call, not the app's. The command goes to the clipboard and the
     /// Terminal is opened for them to paste it.
     @objc private func explainFFmpeg() {
         let command = "brew install ffmpeg"
         let alert = NSAlert()
         alert.messageText = L("ffmpeg is not installed")
-        alert.informativeText = L("Without it: no WEBP, no VP9, no AV1, no Opus, no fades, no denoise. macOS reads WebP but cannot write it, so this is not a system codec you can turn on — ffmpeg is the only way.\n\nOne command installs it:\n\n    %@\n\nThen quit and reopen Rosace: this line will read « ffmpeg: ready ».", command)
+        alert.informativeText = L("Without it: no WEBP, no VP9, no AV1, no Opus, no fades, no denoise. macOS reads WebP but cannot write it, so this is not a system codec you can turn on — ffmpeg is the only way.\n\nOne command installs it:\n\n    %@\n\nThen quit and reopen Myosotis: this line will read « ffmpeg: ready ».", command)
         alert.addButton(withTitle: L("Copy and open Terminal"))
         alert.addButton(withTitle: L("Copy the command"))
         alert.addButton(withTitle: L("Cancel"))
@@ -500,7 +500,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         logState("refused")
         DragMonitor.requestAccessibilityPermission()
-        toast.show(L("Rosace needs Accessibility access"), sticky: true)
+        toast.show(L("Myosotis needs Accessibility access"), sticky: true)
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] timer in
             // A scheduled Timer fires on the main run loop, which the compiler
             // cannot see; without this it reads every line below as a hop.
@@ -511,7 +511,7 @@ final class AppController: NSObject, NSApplicationDelegate {
                 self.permissionTimer = nil
                 self.refreshState()
                 self.logState("started-late")
-                self.toast.show(L("Rosace is ready"))
+                self.toast.show(L("Myosotis is ready"))
             }
         }
     }
@@ -565,7 +565,7 @@ final class AppController: NSObject, NSApplicationDelegate {
 
 extension AppController: NSMenuDelegate {
     /// Opening the menu re-tests the permission, so its line is never stale and a
-    /// grant made while Rosace is running takes effect without a relaunch.
+    /// grant made while Myosotis is running takes effect without a relaunch.
     func menuWillOpen(_ menu: NSMenu) {
         if !monitor.isRunning {
             _ = monitor.start()

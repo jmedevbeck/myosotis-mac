@@ -1,7 +1,7 @@
 import AppKit
 
 /// A small card near the clock side of the screen: progress, then the result.
-/// Stands in for ROSACE's progress card until the queue window exists.
+/// Stands in for a proper queue window, which does not exist yet.
 final class ToastController {
 
     private var panel: NSPanel?

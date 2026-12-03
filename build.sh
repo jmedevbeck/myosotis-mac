@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Rosace.app into dist/. No Xcode project needed: SwiftPM + a hand-rolled bundle.
+# Builds Myosotis.app into dist/. No Xcode project needed: SwiftPM + a hand-rolled bundle.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
@@ -8,12 +8,13 @@ CONFIG="${1:-release}"
 echo "==> swift build -c $CONFIG"
 swift build -c "$CONFIG"
 
-APP="$ROOT/dist/Rosace.app"
+APP="$ROOT/dist/Myosotis.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cp ".build/$CONFIG/Rosace" "$APP/Contents/MacOS/Rosace"
+cp ".build/$CONFIG/Myosotis" "$APP/Contents/MacOS/Myosotis"
 cp "Resources/Info.plist" "$APP/Contents/Info.plist"
+cp "Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 # The interface is translated by a Swift table, but the permission dialogs are
 # drawn by the system from the bundle, so those strings need real .lproj files.
@@ -34,16 +35,26 @@ fi
 # is keyed to the binary's cdhash instead and dies on every rebuild -- while the
 # System Settings toggle stays on, which looks exactly like a bug in the app.
 # tools/make-signing-identity.sh creates the certificate once and for all.
-IDENTITY="Rosace Dev"
-if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
-  codesign --force --sign "$IDENTITY" --identifier dev.local.rosace "$APP"
+# Two names are accepted. The certificate on this machine is still called
+# "Rosace Dev", from before the app was renamed, and re-minting one needs the
+# session and admin passwords -- which only a person can type. The updater pins
+# the certificate's SHA-1, not its name, so the old certificate is still the
+# right one; tools/release.sh fails loudly if it ever stops matching.
+IDENTITY=""
+for candidate in "Myosotis Dev" "Rosace Dev"; do
+  if security find-identity -v -p codesigning 2>/dev/null | grep -q "$candidate"; then
+    IDENTITY="$candidate"; break
+  fi
+done
+if [ -n "$IDENTITY" ]; then
+  codesign --force --sign "$IDENTITY" --identifier dev.local.myosotis "$APP"
   echo "==> signé avec « $IDENTITY » : autorisation conservée"
 else
-  codesign --force --sign - --identifier dev.local.rosace "$APP" >/dev/null 2>&1 || true
+  codesign --force --sign - --identifier dev.local.myosotis "$APP" >/dev/null 2>&1 || true
   # The previous grant no longer matches this binary. Clear it, so the app asks
   # again instead of showing a ticked box that does nothing.
-  tccutil reset Accessibility dev.local.rosace >/dev/null 2>&1 || true
-  echo "==> signé ad-hoc : il faut recocher Rosace dans Accessibilité"
+  tccutil reset Accessibility dev.local.myosotis >/dev/null 2>&1 || true
+  echo "==> signé ad-hoc : il faut recocher Myosotis dans Accessibilité"
 fi
 
 echo "==> $APP"

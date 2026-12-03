@@ -36,6 +36,92 @@ final class WheelView: NSView {
     /// The channel itself is twice this, at every radius.
     private let channelInset: CGFloat = 4.5
 
+    /// The heart rests on a circle one channel-half inside the petals, so the
+    /// ring of air around it is the same width as the gaps between petals, and
+    /// no petal's outline is ever painted over.
+    ///
+    /// Out of each channel it sends one tapered point. Wide at the foot, where
+    /// no petal exists yet, and thin above `innerRadius`, where it has to pass
+    /// between two petals. Because the channel is a constant *distance*, the
+    /// room a point has does not depend on how many petals there are -- the
+    /// same profile is safe from 2 petals to 12, and the self-test checks it.
+    private let heartFootWidth: CGFloat = 5.5
+    private let heartReach: CGFloat = 72
+    private let heartTaper: CGFloat = 2
+
+    /// Half the width of a point, at a given radius.
+    private func heartHalfWidth(at radius: CGFloat,
+                                foot: CGFloat, reach: CGFloat,
+                                width: CGFloat) -> CGFloat {
+        guard reach > foot else { return 0 }
+        let u = max(0, min(1, (radius - foot) / (reach - foot)))
+        return width * pow(1 - u, heartTaper)
+    }
+
+    /// The narrowest gap left between a point and a petal's edge. Positive
+    /// means nothing touches. Independent of the petal count, by construction.
+    var heartClearance: CGFloat {
+        let foot = innerRadius - channelInset
+        var worst = channelInset
+        for i in 0...400 {
+            let r = foot + (heartReach - foot) * CGFloat(i) / 400
+            guard r > innerRadius else { continue }   // below this, no petal
+            worst = min(worst, channelInset - heartHalfWidth(at: r, foot: foot,
+                                                             reach: heartReach,
+                                                             width: heartFootWidth))
+        }
+        return worst
+    }
+
+    /// The heart's outline: a circle, interrupted by one point per channel.
+    private func heartPath(progress: CGFloat) -> NSBezierPath {
+        let path = NSBezierPath()
+        let count = max(1, petals.count)
+        let foot = (innerRadius - channelInset) * progress
+        let reach = heartReach * progress
+        let width = heartFootWidth * progress
+        guard foot > 1, reach > foot else { return path }
+
+        let turn = (2 * .pi) / CGFloat(count)
+        let cut = asin(min(width / foot, 0.99))   // where a point leaves the circle
+        let samples = 24
+
+        for i in 0..<count {
+            // Counter-clockwise, or the arcs cross. The borders between petals
+            // are half a step from each petal's middle.
+            let border = CGFloat.pi / 2 + CGFloat(i) * turn + turn / 2
+            let out = CGPoint(x: cos(border), y: sin(border))
+            let side = CGPoint(x: -sin(border), y: cos(border))
+
+            func at(_ radius: CGFloat, _ offset: CGFloat) -> CGPoint {
+                let along = max(0, radius * radius - offset * offset).squareRoot()
+                return CGPoint(x: center.x + out.x * along + side.x * offset,
+                               y: center.y + out.y * along + side.y * offset)
+            }
+
+            let from = border - turn + cut
+            let to = border - cut
+            if i == 0 { path.move(to: point(from, foot)) }
+            if to > from {
+                path.appendArc(withCenter: center, radius: foot,
+                               startAngle: from * 180 / .pi,
+                               endAngle: to * 180 / .pi, clockwise: false)
+            }
+            for j in 0...samples {
+                let r = foot + (reach - foot) * CGFloat(j) / CGFloat(samples)
+                path.line(to: at(r, -heartHalfWidth(at: r, foot: foot,
+                                                    reach: reach, width: width)))
+            }
+            for j in stride(from: samples, through: 0, by: -1) {
+                let r = foot + (reach - foot) * CGFloat(j) / CGFloat(samples)
+                path.line(to: at(r, heartHalfWidth(at: r, foot: foot,
+                                                   reach: reach, width: width)))
+            }
+        }
+        path.close()
+        return path
+    }
+
     /// Exposed so the self-test can aim at the live geometry instead of
     /// hard-coded radii that drift the moment the wheel is retuned.
     struct Metrics {
@@ -355,10 +441,9 @@ final class WheelView: NSView {
     }
 
     private func drawHub() {
-        let radius = innerRadius * hubProgress
-        guard radius > 1 else { return }
-        let hub = NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius,
-                                              width: radius * 2, height: radius * 2))
+        guard innerRadius * hubProgress > 1 else { return }
+        let hub = heartPath(progress: hubProgress)
+        guard !hub.isEmpty else { return }
         // A heart that can be released on lights up like a petal would.
         if hubSelected, repeatLabel != nil {
             theme.open.fill.setFill()
@@ -386,16 +471,16 @@ final class WheelView: NSView {
         draw(text: ringTitle, size: 12, weight: .semibold,
              color: title.withAlphaComponent(title.alphaComponent * alpha),
              centeredAt: CGPoint(x: center.x, y: center.y + 8 + shift),
-             maxWidth: innerRadius * 1.8)
+             maxWidth: (innerRadius - channelInset) * 1.8)
         draw(text: caption, size: 10, weight: .regular,
              color: sub.withAlphaComponent(sub.alphaComponent * alpha),
              centeredAt: CGPoint(x: center.x, y: center.y - 10 + shift),
-             maxWidth: innerRadius * 1.8)
+             maxWidth: (innerRadius - channelInset) * 1.8)
         if let repeatLabel {
             draw(text: "\u{21BA} \(repeatLabel)", size: 10, weight: .medium,
                  color: title.withAlphaComponent(title.alphaComponent * alpha * 0.9),
                  centeredAt: CGPoint(x: center.x, y: center.y - 26 + shift),
-                 maxWidth: innerRadius * 1.8)
+                 maxWidth: (innerRadius - channelInset) * 1.8)
         }
     }
 

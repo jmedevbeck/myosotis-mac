@@ -160,10 +160,10 @@ enum Loc {
         "The Trash, never a permanent delete": "La corbeille, jamais une suppression définitive",
 
         // MARK: Menu
-        "Rosace — idle": "Rosace — en veille",
-        "Rosace — allowed, but the tap is refused":
-            "Rosace — autorisée, mais le tap est refusé",
-        "Rosace — access refused": "Rosace — accès refusé",
+        "Myosotis — idle": "Myosotis — en veille",
+        "Myosotis — allowed, but the tap is refused":
+            "Myosotis — autorisé, mais le tap est refusé",
+        "Myosotis — access refused": "Myosotis — accès refusé",
         "Drag a file + ⇧ convert · ⌃ tools · ⇧⌃ actions":
             "Glisse un fichier + ⇧ convertir · ⌃ outils · ⇧⌃ actions",
         "In the wheel: arrows move · Space settings · ⏎ run · ⎋ cancel":
@@ -171,8 +171,8 @@ enum Loc {
         "ffmpeg: ready": "ffmpeg : prêt",
         "ffmpeg: missing — click to install": "ffmpeg : absent — cliquer pour l'installer",
         "ffmpeg is not installed": "ffmpeg n'est pas installé",
-        "Without it: no WEBP, no VP9, no AV1, no Opus, no fades, no denoise. macOS reads WebP but cannot write it, so this is not a system codec you can turn on — ffmpeg is the only way.\n\nOne command installs it:\n\n    %@\n\nThen quit and reopen Rosace: this line will read « ffmpeg: ready ».":
-            "Sans lui : pas de WEBP, pas de VP9, pas d'AV1, pas d'Opus, pas de fondus, pas de denoise. macOS lit le WebP mais ne sait pas l'écrire, donc ce n'est pas un codec système à activer — ffmpeg est la seule voie.\n\nUne commande l'installe :\n\n    %@\n\nPuis quitte et rouvre Rosace : cette ligne dira « ffmpeg : prêt ».",
+        "Without it: no WEBP, no VP9, no AV1, no Opus, no fades, no denoise. macOS reads WebP but cannot write it, so this is not a system codec you can turn on — ffmpeg is the only way.\n\nOne command installs it:\n\n    %@\n\nThen quit and reopen Myosotis: this line will read « ffmpeg: ready ».":
+            "Sans lui : pas de WEBP, pas de VP9, pas d'AV1, pas d'Opus, pas de fondus, pas de denoise. macOS lit le WebP mais ne sait pas l'écrire, donc ce n'est pas un codec système à activer — ffmpeg est la seule voie.\n\nUne commande l'installe :\n\n    %@\n\nPuis quitte et rouvre Myosotis : cette ligne dira « ffmpeg : prêt ».",
         "Copy and open Terminal": "Copier et ouvrir le Terminal",
         "Copy the command": "Copier la commande",
         "Command copied": "Commande copiée",
@@ -182,17 +182,17 @@ enum Loc {
         "Language": "Langue",
         "Follow the system": "Suivre le système",
         "Accessibility settings…": "Réglages d'accessibilité…",
-        "Quit Rosace": "Quitter Rosace",
+        "Quit Myosotis": "Quitter Myosotis",
 
         // MARK: Updates
         "Check for updates…": "Chercher une mise à jour…",
         "Update available — %@": "Mise à jour disponible — %@",
         "Install version %@?": "Installer la version %@ ?",
-        "Rosace will download it, replace itself and reopen. It takes a few seconds.":
-            "Rosace va la télécharger, se remplacer et rouvrir. Ça prend quelques secondes.",
+        "Myosotis will download it, replace itself and reopen. It takes a few seconds.":
+            "Myosotis va la télécharger, se remplacer et rouvrir. Ça prend quelques secondes.",
         "Install": "Installer",
         "Later": "Plus tard",
-        "Rosace is up to date": "Rosace est à jour",
+        "Myosotis is up to date": "Myosotis est à jour",
         "Could not reach GitHub": "GitHub est injoignable",
         "The update was not installed": "La mise à jour n'a pas été installée",
         "The build downloaded is not signed by this project's certificate, so it was thrown away. Nothing on your Mac was changed.":
@@ -200,13 +200,13 @@ enum Loc {
         "The download did not finish. Nothing on your Mac was changed.":
             "Le téléchargement ne s'est pas terminé. Rien n'a été changé sur ton Mac.",
         "%@\n\nNothing on your Mac was changed.": "%@\n\nRien n'a été changé sur ton Mac.",
-        "Updating Rosace": "Mise à jour de Rosace",
+        "Updating Myosotis": "Mise à jour de Myosotis",
         "Version %@": "Version %@",
         "Downloading…": "Téléchargement…",
         "Update complete — restarting": "Mise à jour terminée — redémarrage",
         "OK": "OK",
-        "Rosace needs Accessibility access": "Rosace a besoin de l'accès Accessibilité",
-        "Rosace is ready": "Rosace est prête",
+        "Myosotis needs Accessibility access": "Myosotis a besoin de l'accès Accessibilité",
+        "Myosotis is ready": "Myosotis est prêt",
 
         // MARK: Shelf
         "Shelf — %d file(s)": "Étagère — %d fichier(s)",

@@ -6,7 +6,7 @@ if let flag = arguments.firstIndex(of: "--selftest") {
     // Exercise every petal against generated fixtures, then exit.
     let path = arguments.count > flag + 1
         ? arguments[flag + 1]
-        : NSTemporaryDirectory() + "rosace-selftest"
+        : NSTemporaryDirectory() + "myosotis-selftest"
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
     Task { @MainActor in

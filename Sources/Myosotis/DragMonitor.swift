@@ -3,8 +3,8 @@ import ApplicationServices
 
 /// Watches the whole session for "a file is being dragged while a modifier is held".
 ///
-/// macOS has no hook equivalent to the Windows one ROSACE uses, so we take two
-/// things the system does give us:
+/// Windows exposes a shell hook for this; macOS exposes nothing like it, so we
+/// take the two things the system does give us:
 ///   1. a CGEventTap (needs the Accessibility permission) for the mouse and the
 ///      modifier keys, session-wide;
 ///   2. the system drag pasteboard, which is readable *while* a drag is live and
@@ -72,7 +72,7 @@ final class DragMonitor {
             // swallowed. See `handle`.
             options: .defaultTap,
             eventsOfInterest: mask,
-            callback: rosaceTapCallback,
+            callback: myosotisTapCallback,
             userInfo: refcon
         ) else { return false }
 
@@ -199,7 +199,7 @@ final class DragMonitor {
         }
     }
 
-    /// Stamped on the events Rosace posts itself, so the tap can tell them
+    /// Stamped on the events Myosotis posts itself, so the tap can tell them
     /// from the user's.
     private static let marker: Int64 = 0x0C05ACE
 
@@ -231,7 +231,7 @@ final class DragMonitor {
     /// Which ring a drag's modifiers ask for, or nil to stay out of the way.
     ///
     /// The tap passes modifiers straight through, so the Finder acts on them
-    /// whatever Rosace does. Two already mean something there during a drag:
+    /// whatever Myosotis does. Two already mean something there during a drag:
     /// ⌘ moves across volumes, and ⌥ copies. Claiming either would leave a
     /// duplicate behind every time the ring was used, so both are left alone
     /// and Actions moved to ⇧⌃.
@@ -260,7 +260,7 @@ final class DragMonitor {
 }
 
 /// Top-level so it converts to a C function pointer (captures nothing).
-private func rosaceTapCallback(
+private func myosotisTapCallback(
     proxy: CGEventTapProxy,
     type: CGEventType,
     event: CGEvent,

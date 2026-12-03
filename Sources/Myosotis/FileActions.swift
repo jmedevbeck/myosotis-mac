@@ -3,7 +3,7 @@ import AppKit
 /// The actions that hand a file to something else instead of converting it.
 ///
 /// All three need the app in front: a share sheet, an open panel and a
-/// launched Terminal all want a foreground app, and Rosace normally has no
+/// launched Terminal all want a foreground app, and Myosotis normally has no
 /// window at all -- the wheel is a non-activating panel on purpose.
 @MainActor
 enum FileActions {
