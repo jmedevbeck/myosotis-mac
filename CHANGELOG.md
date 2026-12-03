@@ -65,6 +65,60 @@ est dessiné, l'alpha à 0 là où il n'y a rien, et un PDF fouillé à l'octet 
 vérifier qu'il ne contient aucune image pixellisée. **458 ok, 0 échec, 87
 ignoré.**
 
+### Des formats de papier qui disent ce qu'ils sont
+
+Les pétales PDF proposaient « Letter », « A5 » et, pour les images, « pixels ».
+Trois mots justes et opaques. Chaque option porte maintenant une deuxième ligne
+qui l'explique :
+
+- **Lettre** · *format US* — le papier américain, un peu plus large et moins
+  haut que l'A4.
+- **A5** · *demi-A4* — une feuille A4 pliée en deux.
+- **Image** · *telle quelle* — pas de feuille : la page fait la taille de
+  l'image, sans marge. C'était « pixels ».
+
+Les cases d'option sont étroites — 54 pt dans l'anneau image. Une vérification
+nouvelle mesure le texte de chaque option de chaque anneau contre sa case : le
+dessin coupe au milieu ce qui déborde, et « Taille…gine » n'est pas un libellé.
+Elle a refusé « sans marge », trop large d'un point. **459 ok, 0 échec, 87
+ignoré.**
+
+### La mise à jour dit ce qu'elle apporte
+
+Quand une version est disponible, la boîte « Installer la version … ? » montre
+le journal de chaque version entre celle installée et la nouvelle, la plus
+récente d'abord. Sauter de 0.14.1 à 0.14.5, c'est lire 0.14.5, 0.14.4, 0.14.3 et
+0.14.2. Le texte vient de ce fichier, lu au tag de la release : les versions
+jamais publiées y sont aussi, alors qu'une release GitHub n'existe que pour
+quelques-unes. Si GitHub ne répond pas, la mise à jour est proposée sans notes.
+
+`tools/release.sh` refuse maintenant de publier une version qui n'a pas sa
+section ici. Cinq vérifications de plus. **464 ok, 0 échec, 87 ignoré.**
+
+### Alléger un PDF sans perdre le texte
+
+La seule pétale qui allégeait un PDF le transformait en images : efficace sur
+des scans, désastreux sur un PDF de texte — le texte n'était plus sélectionnable,
+et le fichier pouvait **grossir**. Rien ne le vérifiait.
+
+- **Alléger** (nouvelle, en premier dans l'anneau outils d'un PDF) : seules les
+  images du document sont réencodées en JPEG, à 150 dpi — 200 ou 100 en
+  option. Le texte, les liens et le sommaire restent tels quels. Mesuré sur un
+  PDF texte + photo : **4,1 Mo → 281 ko**, texte toujours trouvable.
+- **Compresser** garde l'ancien procédé, et le dit : *scans · 150 dpi*.
+- **Jamais plus lourd.** Pour ces deux pétales, un résultat qui ne pèse pas
+  moins que l'original est effacé, la carte dit « pas plus léger que
+  l'original, rien d'écrit », et l'original n'est pas mis à la corbeille.
+
+Le chemin pris d'abord, les options d'écriture de PDFKit (macOS 13.4), a été
+mesuré et abandonné : sur un PDF existant elles ne changent rien, 4,1 Mo en
+entrée, 4,1 Mo en sortie. Le filtre Quartz est celui d'Aperçu, passé par une
+option d'écriture que PDFKit respecte sans la documenter. Si un macOS cessait
+de la respecter, l'autotest le verrait : il pèse le résultat.
+
+Les PDF de test portent maintenant une page photo non compressée, comme un
+scan : un PDF de texte seul n'a rien à alléger. **473 ok, 0 échec, 87 ignoré.**
+
 ### Ce qu'on peut vérifier sans me croire sur parole
 
 Rien ne change dans l'app elle-même. Aucun de ces trois points ne remplace une

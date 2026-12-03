@@ -39,6 +39,16 @@ Trois détails qui comptent à l'usage :
   disponible hors ligne, la pétale le dit et n'écrit rien — elle ne se rabat
   jamais sur le réseau.
 
+Deux usages qu'on n'attend pas d'un convertisseur :
+
+- **Word sans Word.** Un `.docx`, `.doc`, `.odt` ou `.rtf` glissé sur la roue
+  ressort en PDF. C'est macOS qui lit le fichier, pas besoin d'Office.
+- **Les pages web, rendues pour de vrai.** Un `.html` ressort en PDF paginé ou
+  en capture de la page entière, aux largeurs bureau, tablette et téléphone —
+  la grille CSS est mise en page et les scripts tournent, comme dans Safari.
+  Rien n'est téléchargé pendant la conversion. Un `.svg` passe par le même
+  moteur : PNG à la taille voulue, ou PDF vectoriel.
+
 Images et RAW, vidéo, audio, séquences EXR/DPX, documents, PDF, archives.
 Interface en français ou en anglais.
 

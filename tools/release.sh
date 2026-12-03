@@ -22,6 +22,12 @@ if [ ! -f "$NOTES" ]; then
   echo "   qui vient de télécharger le zip et ne connaît pas le projet." >&2
   exit 1
 fi
+if ! grep -q "^## $VERSION " CHANGELOG.md; then
+  echo "!! CHANGELOG.md n'a pas de section « ## $VERSION — … »." >&2
+  echo "   L'app la lit au moment de proposer la mise à jour : c'est ce qui dit" >&2
+  echo "   à l'utilisateur ce que la version apporte. Renomme « Pas encore publié »." >&2
+  exit 1
+fi
 if gh release view "$TAG" >/dev/null 2>&1; then
   echo "!! $TAG existe déjà. Monte la version dans $PLIST d'abord." >&2
   exit 1

@@ -51,6 +51,9 @@ enum PetalAction {
     case pdfPages(type: ImageType, dpi: Int, onlyFirst: Bool)
     /// Rasterise and re-wrap, which is what actually shrinks a PDF full of scans.
     case pdfCompress(dpi: Int, quality: Double)
+    /// Re-encodes only the pictures inside the PDF; text and drawings stay
+    /// as they are, selectable and sharp.
+    case pdfLighten(dpi: Int, quality: Double)
     /// Several PDFs into one.
     case pdfMerge
     /// The text layer of a PDF, as a .txt.
@@ -172,6 +175,21 @@ enum AudioOut {
 struct PetalOption {
     let label: String
     let action: PetalAction
+    /// A second, smaller line that says what the label means, when the label
+    /// alone is jargon ("A5", "Letter"). The option tiles are too narrow for
+    /// the explanation to be the label itself.
+    var sub: String? = nil
+
+    init(label: String, action: PetalAction, sub: String? = nil) {
+        self.label = label
+        self.action = action
+        self.sub = sub
+    }
+
+    /// A paper size, named short with its meaning underneath.
+    init(paper: Paper, action: PetalAction) {
+        self.init(label: paper.shortLabel, action: action, sub: paper.meaning)
+    }
 }
 
 struct Petal {
@@ -305,9 +323,9 @@ enum Ring: Equatable {
                                                          maxWidth: nil, stripMetadata: false))]),
         Petal(label: "PDF", sub: "A4",
               action: .pdfFromImages(paper: .a4),
-              options: [PetalOption(label: "Letter", action: .pdfFromImages(paper: .letter)),
-                        PetalOption(label: "A5", action: .pdfFromImages(paper: .a5)),
-                        PetalOption(label: L("pixels"), action: .pdfFromImages(paper: .fit))]),
+              options: [PetalOption(paper: .letter, action: .pdfFromImages(paper: .letter)),
+                        PetalOption(paper: .a5, action: .pdfFromImages(paper: .a5)),
+                        PetalOption(paper: .fit, action: .pdfFromImages(paper: .fit))]),
         Petal(label: "WEBP", sub: "ffmpeg",
               action: .ffmpeg(ext: "webp", args: ["-q:v", "80"]),
               options: [
@@ -585,8 +603,8 @@ enum Ring: Equatable {
     private static let documentConvert: [Petal] = [
         Petal(label: "PDF", sub: "A4",
               action: .pdfFromDocument(paper: .a4),
-              options: [PetalOption(label: "Letter", action: .pdfFromDocument(paper: .letter)),
-                        PetalOption(label: "A5", action: .pdfFromDocument(paper: .a5))]),
+              options: [PetalOption(paper: .letter, action: .pdfFromDocument(paper: .letter)),
+                        PetalOption(paper: .a5, action: .pdfFromDocument(paper: .a5))]),
         Petal(label: "DOCX", sub: "Word",
               action: .documentText(format: .docx),
               enabled: PDFJobs.canWrite(.docx)),
@@ -661,8 +679,8 @@ enum Ring: Equatable {
     private static let webConvert: [Petal] = [
         Petal(label: "PDF", sub: "A4",
               action: .webPDF(paper: .a4),
-              options: [PetalOption(label: "Letter", action: .webPDF(paper: .letter)),
-                        PetalOption(label: "A5", action: .webPDF(paper: .a5)),
+              options: [PetalOption(paper: .letter, action: .webPDF(paper: .letter)),
+                        PetalOption(paper: .a5, action: .webPDF(paper: .a5)),
                         // One tall page the shape of the content: a record of
                         // the page as it looks, not a document for paper.
                         PetalOption(label: L("Full page"), action: .webPDF(paper: nil))]),
@@ -730,7 +748,11 @@ enum Ring: Equatable {
     ]
 
     private static let pdfTools: [Petal] = [
-        Petal(label: L("Compress"), sub: "150 dpi",
+        Petal(label: L("Lighten"), sub: L("text kept"),
+              action: .pdfLighten(dpi: 150, quality: 0.7),
+              options: [PetalOption(label: "200 dpi", action: .pdfLighten(dpi: 200, quality: 0.85)),
+                        PetalOption(label: "100 dpi", action: .pdfLighten(dpi: 100, quality: 0.55))]),
+        Petal(label: L("Compress"), sub: L("scans · 150 dpi"),
               action: .pdfCompress(dpi: 150, quality: 0.6),
               options: [PetalOption(label: "200 dpi", action: .pdfCompress(dpi: 200,
                                                                            quality: 0.7)),

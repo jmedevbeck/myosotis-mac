@@ -11,6 +11,18 @@ dossiers surveillés qui convertissent tout seuls, toute l'interface en
 **français ou en anglais**, et une mise à jour qui va se chercher elle-même sur
 GitHub.
 
+Deux choses qu'on ne s'attend pas à trouver dans un convertisseur, et qui ne
+demandent rien à installer :
+
+- **Word sans Word.** Un `.docx`, `.doc`, `.odt` ou `.rtf` devient un PDF A4,
+  Letter ou A5, ou du texte brut. Lu par macOS lui-même, Word n'est pas requis.
+- **Les pages web, rendues comme dans un navigateur.** Un `.html` devient un PDF
+  paginé ou une capture de la page entière, aux largeurs bureau, tablette et
+  téléphone. La mise en page CSS est respectée, les scripts tournent, et rien
+  n'est téléchargé. Le SVG passe par le même moteur : PNG à la taille voulue,
+  tailles d'icône, ou PDF qui reste vectoriel. *(Pages web et SVG : dans `main`,
+  pas encore dans une release.)*
+
 Dépôt : <https://github.com/jmedevbeck/myosotis-mac>
 Ce que chaque version a changé : [CHANGELOG.md](CHANGELOG.md).
 
@@ -212,7 +224,7 @@ La roue s'adapte au fichier glissé :
 | **Audio** | MP3\*, WAV, AIFF, M4A, FLAC\*, OPUS\* | **texte**, **sous-titres SRT**, -14 LUFS\*, mono\*, fondus\*, denoise\* |
 | **Séquence** | MP4 Rec.709, ProRes 4444, ProRes 422 HQ, PNG 16, TIFF 16, DNxHR\* | vérifier les trous, planche contact, MP4 1080p, 1re image, **GIF** |
 | **Document** | PDF, DOCX, RTF, HTML, TXT | PDF A4, PDF Letter, PDF A5, TXT |
-| **PDF** | JPG, PNG, TIFF, TXT | compresser, fusionner, 1re page, TXT |
+| **PDF** | JPG, PNG, TIFF, TXT | alléger, compresser (scans), fusionner, 1re page, TXT |
 | **Archive** | extraire, lister | extraire, lister |
 
 ⇧⌃ Actions, pour tout type : copier le chemin, copier le fichier, ZIP, AirDrop,
@@ -280,6 +292,7 @@ remplit, « Mise à jour terminée », et Myosotis rouvre.
 | **`ditto`, jamais `unzip`** | c'est le seul qui préserve la signature d'un bundle. Avec `unzip`, la vérification échouerait pour la mauvaise raison. |
 | **Rien ne bouge avant d'avoir vérifié** | le téléchargement, le dépaquetage et le contrôle se font dans un dossier temporaire. L'app installée n'est touchée qu'après. |
 | **L'échange est un script** | un bundle ne peut pas se remplacer pendant que son exécutable tourne depuis lui. Un script attend la fin du processus, renomme l'ancienne, renomme la nouvelle, rouvre. Deux `mv` sur le même volume : la fenêtre où ni l'une ni l'autre n'est en place est aussi courte que possible. |
+| **Ce que la version apporte** | avant d'installer, la boîte montre la section de `CHANGELOG.md` de chaque version entre celle installée et la nouvelle, la plus récente d'abord, versions non publiées comprises. Le fichier est lu au tag de la release, sur le même hôte que la vérification. S'il ne vient pas, la mise à jour est proposée quand même, sans notes. `tools/release.sh` refuse de publier une version qui n'a pas sa section. |
 | **Rien sur toi ne part** | la requête ne porte qu'un `User-Agent` « Myosotis/version ». Pas de machine, pas d'identifiant, pas de compte. |
 
 ### Publier une release
@@ -598,11 +611,13 @@ d'AppKit lit Word, RTF, ODT, HTML et texte brut. Aucun binaire externe, Word pas
 
 | | |
 |---|---|
-| **Photo → PDF** | toute la sélection dans un seul PDF, une page par image. A4, Letter, A5 ou pixels. Sur un papier nommé, la page suit l'orientation de l'image. |
+| **Photo → PDF** | toute la sélection dans un seul PDF, une page par image. A4, Lettre (format US), A5 (demi-A4) ou Image telle quelle (la page fait la taille de l'image, sans marge). Sur un papier nommé, la page suit l'orientation de l'image. |
 | **Word → PDF** | `.docx`, `.doc`, `.rtf`, `.odt`, `.html`, `.txt`. Pagination par `NSLayoutManager`, marges de 54 pt. |
 | **Document → DOCX / RTF / HTML / TXT** | par les writers d'AppKit. Chaque pétale est grisé si ce build d'AppKit ne sait pas écrire le format. |
 | **PDF → JPG / PNG / TIFF** | une image par page, 72 / 150 / 300 dpi. |
-| **Compresser un PDF** | rastérisation à un dpi donné puis ré-encapsulation en pages JPEG. Brutal, mais c'est la seule chose qui allège vraiment un PDF plein de scans. |
+| **Alléger un PDF** | seules les images du PDF sont réencodées en JPEG et ramenées à 150 dpi (200 ou 100 en option). Le texte reste du texte, sélectionnable et cherchable ; liens et sommaire sont gardés. C'est le filtre Quartz du « Réduire la taille du fichier » d'Aperçu, avec nos propres réglages. Mesuré : 4,1 Mo → 281 ko sur un PDF texte + photo. |
+| **Compresser un PDF (scans)** | chaque page devient une image JPEG à un dpi donné. Brutal : le texte n'est plus sélectionnable. Pour un PDF de scans, où il n'y a que des images de toute façon. |
+| **Jamais plus lourd** | pour ces deux pétales, un résultat qui n'est pas plus léger que l'original est effacé et la carte le dit : « pas plus léger que l'original, rien d'écrit ». L'original n'est alors jamais mis à la corbeille. |
 | **Fusionner** | plusieurs PDF en un. |
 | **Couche texte** | le texte du PDF en `.txt`. Dit explicitement « ce PDF est une image » quand il n'y a pas de couche texte, au lieu d'écrire un fichier vide. |
 

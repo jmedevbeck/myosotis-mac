@@ -28,8 +28,9 @@ final class WheelView: NSView {
     private let innerRadius: CGFloat = 62
     private let outerRadius: CGFloat = 178
     private let petalReach: CGFloat = 186
-    private let optionInner: CGFloat = 192
-    private let optionOuter: CGFloat = 252
+    private static let optionRadii: (inner: CGFloat, outer: CGFloat) = (192, 252)
+    private let optionInner: CGFloat = WheelView.optionRadii.inner
+    private let optionOuter: CGFloat = WheelView.optionRadii.outer
     private let optionReach: CGFloat = 276
 
     /// Half the channel between two neighbours, as a perpendicular distance.
@@ -56,6 +57,15 @@ final class WheelView: NSView {
         let optionInner: CGFloat
         let optionOuter: CGFloat
         let step: CGFloat
+    }
+
+    /// The width an option's text gets before it is cut in the middle. Static
+    /// so the self-test can hold every option of every ring against it.
+    static func optionTextWidth(petals: Int, options: Int) -> CGFloat {
+        guard petals > 0, options > 0 else { return 30 }
+        let slice = (2 * .pi) / CGFloat(petals) / CGFloat(options)
+        let labelRadius = (optionRadii.inner + optionRadii.outer) / 2
+        return max(slice * labelRadius - 12, 30)
     }
 
     var metrics: Metrics {
@@ -358,11 +368,14 @@ final class WheelView: NSView {
 
             let labelRadius = (optionInner + optionOuter) / 2
             var lines: [Line] = [Line(option.label, 12, .medium, paint.label, optionBloom)]
+            if let meaning = option.sub {
+                lines.append(Line(meaning, 10, .regular, paint.size, optionBloom))
+            }
             if let estimate = optionEstimates[i] {
                 lines.append(Line(estimate, 10, .regular, paint.size, optionBloom))
             }
             draw(lines: lines, centeredAt: point(tileMid, labelRadius),
-                 maxWidth: max(slice * labelRadius - 12, 30))
+                 maxWidth: Self.optionTextWidth(petals: petals.count, options: options.count))
         }
     }
 

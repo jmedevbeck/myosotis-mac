@@ -301,9 +301,13 @@ enum Converter {
             return outcome
 
         case let .pdfCompress(dpi, quality):
-            return await each(urls, verb: petal.label) { url in
-                PDFJobs.compressPDF(url, dpi: dpi, quality: quality,
-                                    to: output(for: url, ext: "pdf"))
+            return shrinkEach(urls, verb: petal.label) { url, target in
+                PDFJobs.compressPDF(url, dpi: dpi, quality: quality, to: target)
+            }
+
+        case let .pdfLighten(dpi, quality):
+            return shrinkEach(urls, verb: petal.label) { url, target in
+                PDFJobs.lightenPDF(url, dpi: dpi, quality: quality, to: target)
             }
 
         case .pdfMerge:
@@ -523,6 +527,49 @@ enum Converter {
         outcome.message = summary(outcome, verb: verb,
                                   lastOutput: lastOutput, total: urls.count)
         return outcome
+    }
+
+    /// For petals whose only promise is a smaller file. A result that is not
+    /// smaller is deleted, not delivered: a "compressed" PDF heavier than its
+    /// source is worse than nothing, and turning a text PDF into pictures can
+    /// do exactly that. A file left alone is not counted as eaten either, so
+    /// the originals policy cannot throw away the only copy.
+    private static func shrinkEach(_ urls: [URL], verb: String,
+                                   job: (URL, URL) -> URL?) -> Outcome {
+        var outcome = Outcome()
+        var lastOutput: URL?
+        var shrunk: [URL] = []
+        var notSmaller = 0
+        for url in urls {
+            guard let written = job(url, output(for: url, ext: "pdf")) else {
+                outcome.failed += 1
+                continue
+            }
+            let before = fileSize(url), after = fileSize(written)
+            guard let before, let after, after < before else {
+                try? FileManager.default.removeItem(at: written)
+                notSmaller += 1
+                continue
+            }
+            outcome.done += 1
+            lastOutput = written
+            shrunk.append(url)
+        }
+        outcome.consumed = shrunk
+        if notSmaller == urls.count {
+            outcome.message = L("%@: no smaller than the original, nothing written", verb)
+        } else {
+            outcome.message = summary(outcome, verb: verb, lastOutput: lastOutput,
+                                      total: urls.count - notSmaller)
+            if notSmaller > 0 {
+                outcome.message += " · " + L("%d no smaller, left alone", notSmaller)
+            }
+        }
+        return outcome
+    }
+
+    private static func fileSize(_ url: URL) -> Int? {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
     }
 
     // MARK: - Sequence helpers

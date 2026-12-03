@@ -73,6 +73,75 @@ enum Updater {
         return nil
     }
 
+    // MARK: - What the update brings
+
+    /// One version's section of CHANGELOG.md, as written there.
+    struct Note: Equatable {
+        let version: String
+        let text: String
+    }
+
+    /// Every section strictly after `installed` and up to `latest`, newest
+    /// first -- the versions skipped in between included, published or not.
+    /// The changelog is the one place that has them all: a GitHub release
+    /// exists for only a few, and its body is mostly how to install.
+    static func notes(fromChangelog changelog: String,
+                      after installed: String, upTo latest: String) -> [Note] {
+        var notes: [Note] = []
+        var version: String?
+        var body: [Substring] = []
+
+        func close() {
+            guard let version else { return }
+            var lines = body
+            while let last = lines.last,
+                  last.trimmingCharacters(in: .whitespaces).isEmpty || last.hasPrefix("---") {
+                lines.removeLast()
+            }
+            while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty {
+                lines.removeFirst()
+            }
+            if isNewer(version, than: installed), !isNewer(version, than: latest) {
+                notes.append(Note(version: version, text: lines.joined(separator: "\n")))
+            }
+        }
+
+        for line in changelog.split(separator: "\n", omittingEmptySubsequences: false) {
+            guard line.hasPrefix("## ") else {
+                body.append(line)
+                continue
+            }
+            close()
+            body = []
+            // "## 0.14.4 — build 25 · …": a version heading starts with a digit.
+            // "## Pas encore publié" and "## L'audit…" are not versions.
+            let first = line.dropFirst(3).split(separator: " ").first.map(String.init) ?? ""
+            version = first.first?.isNumber == true ? first : nil
+        }
+        close()
+        return notes
+    }
+
+    /// The changelog as it stands at the release's own tag, so what is shown
+    /// is what that build contains. Same host as the release check, nothing
+    /// sent but the product name. Empty on any failure: the notes are a
+    /// courtesy, never a reason not to offer the update.
+    static func notes(for release: Release) async -> [Note] {
+        guard let installed = currentVersion,
+              let url = URL(string:
+                "https://api.github.com/repos/\(repository)/contents/CHANGELOG.md?ref=v\(release.version)")
+        else { return [] }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("application/vnd.github.raw", forHTTPHeaderField: "Accept")
+        request.setValue("Myosotis/\(installed)", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let text = String(data: data, encoding: .utf8)
+        else { return [] }
+        return notes(fromChangelog: text, after: installed, upTo: release.version)
+    }
+
     enum Failure: Error {
         case offline
         case noRelease
