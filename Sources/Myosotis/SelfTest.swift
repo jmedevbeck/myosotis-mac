@@ -146,6 +146,10 @@ enum SelfTest {
         languageChecks()
 
         say("")
+        say("=== LE PRESSE-PAPIER ===")
+        await clipboardChecks(image, in: directory.appendingPathComponent("presse-papier"))
+
+        say("")
         say("=== LES ORIGINAUX ===")
         originalsPolicy(in: directory.appendingPathComponent("corbeille"))
         if touchedSources.isEmpty {
@@ -699,31 +703,22 @@ enum SelfTest {
               ours.getIntegerValueField(.eventSourceUserData) == DragMonitor.markerForTests)
     }
 
-    /// The heart puts one point in each channel. It has to pass between two
-    /// petals without ever touching one, whatever the petal count.
+    /// The heart sits back from the petals by half a channel. That gap is the
+    /// whole reason their inner outline is no longer painted over, so it is
+    /// worth asserting rather than trusting two constants to stay in step.
     private static func heartChecks() async {
-        let (air, same) = await MainActor.run { () -> (CGFloat, Bool) in
+        let (radius, air) = await MainActor.run { () -> (CGFloat, CGFloat) in
             let view = WheelView(frame: NSRect(x: 0, y: 0,
                                                width: WheelView.diameter,
                                                height: WheelView.diameter))
-            view.petals = (0..<6).map { Petal(label: "P\($0)", sub: nil, action: .copyPath) }
-            let reference = view.heartClearance
-            var stable = true
-            // The channel is a constant distance, so this margin should not
-            // depend on the petal count. Checked, not assumed.
-            for count in 2...12 {
-                view.petals = (0..<count).map {
-                    Petal(label: "P\($0)", sub: nil, action: .copyPath)
-                }
-                if abs(view.heartClearance - reference) > 0.0001 { stable = false }
-            }
-            return (reference, stable)
+            return (view.heartRadius, view.heartClearance)
         }
         say("")
         say("=== LE CŒUR DE LA ROUE ===")
-        check("la pointe garde de l'air au bord du pétale (\(String(format: "%.2f", air)) pt)",
-              air > 0.5)
-        check("la marge ne bouge pas de 2 à 12 pétales", same)
+        check("le cœur est en retrait (\(String(format: "%.1f", radius)) pt)",
+              radius > 0 && radius < 62)
+        check("il laisse l'air d'un demi-couloir (\(String(format: "%.1f", air)) pt)",
+              abs(air - 4.5) < 0.0001)
     }
 
     /// The arrows read against the layout, which is the whole point: on the
@@ -1247,6 +1242,29 @@ enum SelfTest {
         }
     }
 
+    /// Converting must not touch the clipboard. Only three actions may: copy
+    /// the path, copy the file, list an archive. Worth measuring rather than
+    /// reading, because a clipboard manager showing a preview after every
+    /// conversion is exactly what a stray write would look like from outside.
+    private static func clipboardChecks(_ image: URL, in root: URL) async {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let before = await MainActor.run { NSPasteboard.general.changeCount }
+        _ = await alone(jpegAction(0.9), on: image, named: "jpeg", in: root, ext: "jpg")
+        let afterConvert = await MainActor.run { NSPasteboard.general.changeCount }
+        check("convertir ne touche pas le presse-papier", afterConvert == before)
+
+        // The same instrument, on an action that must change it. Without this,
+        // the check above would also pass if changeCount never moved at all.
+        let folder = root.appendingPathComponent("copie")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appendingPathComponent(image.lastPathComponent)
+        try? FileManager.default.copyItem(at: image, to: copy)
+        _ = await Converter.execute(Petal(label: "copie", sub: nil, action: .copyFile),
+                                    on: [copy], report: { _ in })
+        let afterCopy = await MainActor.run { NSPasteboard.general.changeCount }
+        check("« copier le fichier » le touche bien", afterCopy > afterConvert)
+    }
+
     private static func jpegAction(_ quality: Double) -> PetalAction {
         .image(type: .jpeg, quality: quality, maxWidth: nil, stripMetadata: false)
     }
@@ -1533,21 +1551,14 @@ enum SelfTest {
             // The channel runs along the boundary between two petals. Empty at
             // both ends means it really is a channel and not a wedge.
             //
-            // The low sample used to sit at inner + 8. It cannot any more: the
-            // heart now sends a point up each channel on purpose, so that spot
-            // is painted by design. Sampled above the point's reach instead,
-            // where only a petal fanning out could put anything -- which is the
-            // property this check was always about.
             let boundary = 90 - stepDegrees / 2
             check("couloir vide près du moyeu",
-                  alpha(boundary, Double(m.inner) + 20) < 0.05)
-            // And the point itself: present on the ray, with air on both sides
-            // before the petals' edges. Eyeballing the shape is not enough --
-            // a point one pixel too wide would paint over a petal's outline.
-            check("la pointe du cœur occupe le canal", alpha(boundary, 66) > 0.5)
-            let aside = asin(3.0 / 66) * 180 / .pi
-            check("de l'air à gauche de la pointe", alpha(boundary - aside, 66) < 0.05)
-            check("de l'air à droite de la pointe", alpha(boundary + aside, 66) < 0.05)
+                  alpha(boundary, Double(m.inner) + 8) < 0.05)
+            // The heart is a plain circle again, set back by half a channel.
+            // The ring of air it leaves is what keeps the petals' own inner
+            // outline visible, so it is checked on the drawing, at a radius
+            // between the heart's edge and the petals'.
+            check("un anneau d'air autour du cœur", alpha(90, 59.5) < 0.05)
             check("couloir vide près de la pointe",
                   alpha(boundary, Double(m.outer) - 8) < 0.05)
         } else {

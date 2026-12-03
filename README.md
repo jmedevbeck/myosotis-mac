@@ -313,27 +313,24 @@ Géométrie inchangée par ailleurs : moyeu 62 pt, pétale jusqu'à 178 pt, rég
 192 à 252 pt, panneau 560 pt. Coins à 0 pt (droits) ou 14 pt (arrondis), 9 pt pour les
 tuiles de réglages.
 
-### Le cœur, et pourquoi il n'est plus un rond
+### Le cœur, et les 4,5 pt qui manquaient
 
 Le moyeu était un disque de rayon 62 pt. L'arc intérieur des pétales est lui aussi
 à 62 pt, et le moyeu est dessiné en dernier : son remplissage et son trait se
 posaient donc **pile sur le contour intérieur des pétales** et le coupaient.
 
-Maintenant le cœur repose sur un cercle de 57,5 pt — une demi-largeur de canal en
-retrait. L'air autour de lui fait donc 4,5 pt, exactement comme entre deux pétales,
-et aucun contour n'est recouvert.
+Il repose maintenant sur 57,5 pt — une demi-largeur de canal en retrait. L'air
+autour de lui fait 4,5 pt, exactement comme entre deux pétales, et aucun contour
+n'est recouvert. C'est tout : la forme reste un rond.
 
-Et il pousse **une pointe dans chaque canal**, une par frontière entre deux pétales,
-donc autant de pointes que de pétales : le centre suit la roue au lieu d'être posé
-dessus. La pointe est large au pied, sous 62 pt, là où aucun pétale n'existe encore,
-et fine au-dessus, là où elle doit passer entre deux pétales. Son profil est
-`5,5 × (1 − u)²` jusqu'à 72 pt.
+Une version à pointes a été essayée, une par canal, pour que le centre suive la
+roue au lieu d'être posé dessus. Géométriquement elle tenait — 1,90 pt d'air
+restant, de 2 à 12 pétales — mais elle était moins belle qu'un rond franc, et
+c'est le rond qui est resté. Le rayon seul réglait le défaut.
 
-Comme le canal est une **distance** constante et non un angle, la place qu'a une
-pointe ne dépend pas du nombre de pétales : le même profil est bon de 2 à 12. Ce
-n'est pas une supposition, c'est mesuré — il reste **1,90 pt** d'air entre la pointe
-et le bord du pétale, et l'autotest redessine la roue hors écran pour vérifier au
-pixel que la pointe est bien là et qu'il y a du vide des deux côtés.
+Deux autotests le tiennent : le retrait vaut bien une demi-largeur de canal, et
+la roue redessinée hors écran montre du vide entre le bord du cœur et celui des
+pétales.
 
 ### L'éclosion, en trois temps
 
