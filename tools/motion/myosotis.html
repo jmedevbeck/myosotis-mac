@@ -4,33 +4,21 @@
 <meta charset="utf-8">
 <title>Myosotis — comment ça marche</title>
 <style>
-  :root {
-    --page: #0a0b0e;
-    --ink: #FFFFFF;
-    --faint: rgba(255,255,255,.26);
-  }
+  :root { --page: #0a0b0e; --ink: #FFFFFF; --faint: rgba(255,255,255,.26); }
   * { box-sizing: border-box; }
   body {
-    margin: 0;
-    background: #0c0d11;
-    color: var(--ink);
+    margin: 0; background: #0c0d11; color: var(--ink);
     font: 14px/1.5 -apple-system, "SF Pro Text", Inter, system-ui, sans-serif;
     display: flex; flex-direction: column; align-items: center;
     gap: 16px; padding: 20px;
   }
   #frame {
-    width: min(1280px, 96vw);
-    aspect-ratio: 16 / 9;
-    border-radius: 16px;
-    overflow: hidden;
-    box-shadow: 0 40px 100px rgba(0,0,0,.7);
-    background: var(--page);
+    width: min(1280px, 96vw); aspect-ratio: 16 / 9; border-radius: 16px;
+    overflow: hidden; box-shadow: 0 40px 100px rgba(0,0,0,.7); background: var(--page);
   }
   svg { display: block; width: 100%; height: 100%; }
-  #bar {
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-    width: min(1280px, 96vw);
-  }
+  #bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+         width: min(1280px, 96vw); }
   button {
     font: inherit; color: var(--ink); background: rgba(255,255,255,.06);
     border: 1px solid rgba(255,255,255,.14); border-radius: 9px;
@@ -58,29 +46,37 @@
 <svg id="stage" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1">
-      <stop offset="0%"   stop-color="#151821"/>
-      <stop offset="55%"  stop-color="#0d0f14"/>
+      <stop offset="0%" stop-color="#151821"/>
+      <stop offset="55%" stop-color="#0d0f14"/>
       <stop offset="100%" stop-color="#08090c"/>
     </linearGradient>
-    <radialGradient id="lift" cx="50%" cy="36%" r="62%">
-      <stop offset="0%"   stop-color="rgba(255,255,255,.06)"/>
+    <radialGradient id="lift" cx="50%" cy="34%" r="62%">
+      <stop offset="0%" stop-color="rgba(255,255,255,.06)"/>
       <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
     </radialGradient>
     <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%"   stop-color="#2c3039"/>
+      <stop offset="0%" stop-color="#2c3039"/>
       <stop offset="100%" stop-color="#23262e"/>
     </linearGradient>
     <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%"   stop-color="rgba(255,255,255,.17)"/>
-      <stop offset="45%"  stop-color="rgba(255,255,255,.02)"/>
+      <stop offset="0%" stop-color="rgba(255,255,255,.15)"/>
+      <stop offset="45%" stop-color="rgba(255,255,255,.02)"/>
       <stop offset="100%" stop-color="rgba(0,0,0,.20)"/>
     </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#F4F6FA"/>
+      <stop offset="100%" stop-color="#DDE1E9"/>
+    </linearGradient>
+    <linearGradient id="shot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5E8FD6"/>
+      <stop offset="100%" stop-color="#2F5EA8"/>
+    </linearGradient>
     <radialGradient id="scrim" cx="50%" cy="50%" r="50%">
-      <stop offset="50%"  stop-color="rgba(5,6,10,.92)"/>
+      <stop offset="48%" stop-color="rgba(5,6,10,.93)"/>
       <stop offset="100%" stop-color="rgba(5,6,10,0)"/>
     </radialGradient>
     <filter id="cast" x="-30%" y="-30%" width="160%" height="175%">
-      <feDropShadow dx="0" dy="26" stdDeviation="30" flood-color="#000" flood-opacity=".55"/>
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#000" flood-opacity=".55"/>
     </filter>
     <filter id="halo" x="-140%" y="-140%" width="380%" height="380%">
       <feGaussianBlur stdDeviation="9" result="b"/>
@@ -92,59 +88,50 @@
   <rect width="1280" height="720" fill="url(#lift)"/>
 
   <g id="head">
-    <text id="chipText" x="64" y="66" font-size="12.5" letter-spacing="3.4"
+    <text id="chipText" x="64" y="56" font-size="12.5" letter-spacing="3.4"
           fill="rgba(255,255,255,.32)">01 — 05</text>
-    <text id="title" x="64" y="105" font-size="33" font-weight="680"
+    <text id="title" x="64" y="94" font-size="32" font-weight="680"
           letter-spacing="-.4" fill="#FFFFFF">—</text>
-    <text id="subtitle" x="64" y="135" font-size="16.5"
+    <text id="subtitle" x="64" y="122" font-size="16"
           fill="rgba(255,255,255,.5)">—</text>
   </g>
 
   <g id="finder" filter="url(#cast)">
-    <rect x="230" y="176" width="820" height="420" rx="13" fill="#1a1c22"
+    <rect x="230" y="150" width="820" height="410" rx="13" fill="#1a1c22"
           stroke="rgba(255,255,255,.1)"/>
-    <path d="M230 189a13 13 0 0 1 13-13h794a13 13 0 0 1 13 13v35H230z" fill="url(#chrome)"/>
-    <circle cx="256" cy="200" r="6" fill="#FF5F57"/>
-    <circle cx="276" cy="200" r="6" fill="#FEBC2E"/>
-    <circle cx="296" cy="200" r="6" fill="#28C840"/>
-    <text id="folderName" x="640" y="205" text-anchor="middle" font-size="13.5"
+    <path d="M230 163a13 13 0 0 1 13-13h794a13 13 0 0 1 13 13v35H230z" fill="url(#chrome)"/>
+    <circle cx="256" cy="174" r="6" fill="#FF5F57"/>
+    <circle cx="276" cy="174" r="6" fill="#FEBC2E"/>
+    <circle cx="296" cy="174" r="6" fill="#28C840"/>
+    <text x="640" y="179" text-anchor="middle" font-size="13.5"
           font-weight="600" fill="rgba(255,255,255,.76)">Photos</text>
-    <line x1="230" y1="224" x2="1050" y2="224" stroke="rgba(255,255,255,.08)"/>
-    <rect x="230" y="224" width="152" height="372" fill="rgba(255,255,255,.028)"/>
-    <line x1="382" y1="224" x2="382" y2="596" stroke="rgba(255,255,255,.07)"/>
-    <text x="254" y="256" font-size="11" letter-spacing="1.2"
-          fill="rgba(255,255,255,.26)">FAVORIS</text>
+    <line x1="230" y1="198" x2="1050" y2="198" stroke="rgba(255,255,255,.08)"/>
+    <rect x="230" y="198" width="152" height="362" fill="rgba(255,255,255,.028)"/>
+    <line x1="382" y1="198" x2="382" y2="560" stroke="rgba(255,255,255,.07)"/>
+    <text x="254" y="228" font-size="10.5" letter-spacing="1.3"
+          fill="rgba(255,255,255,.24)">FAVORIS</text>
     <g id="sidebarRows"></g>
     <g id="tiles"></g>
   </g>
 
-  <circle id="veil" cx="716" cy="398" r="244" fill="url(#scrim)" opacity="0"/>
+  <circle id="veil" cx="716" cy="379" r="300" fill="url(#scrim)" opacity="0"/>
   <g id="wheel" opacity="0"></g>
-
-  <g id="ghost" opacity="0">
-    <rect x="-32" y="-38" width="64" height="76" rx="10"
-          fill="rgba(255,255,255,.09)" stroke="rgba(255,255,255,.28)"/>
-    <text id="ghostGlyph" x="0" y="6" text-anchor="middle" font-size="31">🖼</text>
-    <text id="ghostName" x="0" y="29" text-anchor="middle" font-size="9.5"
-          fill="rgba(255,255,255,.72)">photo.heic</text>
-  </g>
+  <g id="ghost" opacity="0"></g>
 
   <g id="cursor" opacity="0">
-    <circle r="19" fill="rgba(255,255,255,.09)"/>
-    <circle r="9" fill="rgba(255,255,255,.24)" filter="url(#halo)"/>
+    <circle r="20" fill="rgba(255,255,255,.08)"/>
+    <circle r="9" fill="rgba(255,255,255,.26)" filter="url(#halo)"/>
     <circle r="4" fill="#FFFFFF"/>
   </g>
 
   <g id="keys" opacity="0"></g>
 
   <g id="toast" opacity="0">
-    <rect x="0" y="0" width="372" height="74" rx="13" fill="rgba(255,255,255,.07)"
+    <rect x="0" y="0" width="420" height="72" rx="13" fill="rgba(255,255,255,.07)"
           stroke="rgba(255,255,255,.15)"/>
-    <rect x="0" y="0" width="3" height="74" rx="1.5" fill="#FFFFFF" opacity=".55"/>
-    <text id="toastTitle" x="22" y="32" font-size="15" font-weight="600"
-          fill="#FFFFFF">—</text>
-    <text id="toastSub" x="22" y="54" font-size="12.5"
-          fill="rgba(255,255,255,.52)">—</text>
+    <rect x="0" y="0" width="3" height="72" rx="1.5" fill="#FFFFFF" opacity=".55"/>
+    <text id="toastTitle" x="22" y="31" font-size="15" font-weight="600" fill="#FFFFFF">—</text>
+    <text id="toastSub" x="22" y="53" font-size="12.5" fill="rgba(255,255,255,.52)">—</text>
   </g>
 
   <text id="footer" x="1216" y="684" text-anchor="end" font-size="13"
@@ -179,19 +166,37 @@
     return n;
   };
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-  const ease = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+  const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
   const out = t => 1 - Math.pow(1 - clamp(t), 3);
   const lerp = (a, b, t) => a + (b - a) * t;
+  // Une main n'arrive pas pile : elle dépasse d'un cheveu et revient.
+  const settle = t => {
+    t = clamp(t);
+    const s = 1.35;
+    const u = t - 1;
+    return 1 + u * u * ((s + 1) * u + s);
+  };
 
   // ---------------------------------------------------------------
   // Géométrie, reprise de WheelView.swift : rayons 62 / 178, plomb de
-  // 3 pt, et surtout le couloir à distance constante (4,5 pt de chaque
-  // côté). Au rayon r le décalage angulaire vaut asin(4,5 / r) : c'est
-  // ce calcul, et pas un angle fixe, qui donne des bords parallèles.
+  // 3 pt, et le couloir à distance constante (4,5 pt de chaque côté).
+  // Au rayon r le décalage angulaire vaut asin(4,5 / r) : c'est ce
+  // calcul, et pas un angle fixe, qui donne des bords parallèles.
   // ---------------------------------------------------------------
-  const R_IN = 62, R_OUT = 178, INSET = 4.5;
-  const CX = 716, CY = 398, SCALE = 1.03;
+  const R_IN = 62, R_OUT = 178, INSET = 4.5, SCALE = 1.22;
+  const CX = 716, CY = 379;
   const pt = (r, a) => [CX + r * SCALE * Math.sin(a), CY - r * SCALE * Math.cos(a)];
+
+  // Le test de visée de l'app : l'angle décide sur toute la tranche, quel que
+  // soit le dessin. C'est lui qui pilote la pétale allumée ici aussi, au lieu
+  // d'un minutage — d'où un survol qui suit la souris au lieu de sauter.
+  function hit(x, y, n) {
+    const dx = (x - CX) / SCALE, dy = (y - CY) / SCALE;
+    if (Math.hypot(dx, dy) < R_IN) return -1;
+    let a = Math.atan2(dx, -dy);
+    if (a < 0) a += Math.PI * 2;
+    return Math.round(a / (Math.PI * 2 / n)) % n;
+  }
 
   function petalPath(i, n, bloom) {
     const step = (Math.PI * 2) / n;
@@ -201,16 +206,18 @@
     const dIn = Math.asin(Math.min(1, INSET / R_IN));
     const dOut = Math.asin(Math.min(1, INSET / rOut));
     const large = step > Math.PI ? 1 : 0;
-    const [x1, y1] = pt(rOut, a0 + dOut), [x2, y2] = pt(rOut, a1 - dOut);
-    const [x3, y3] = pt(R_IN, a1 - dIn), [x4, y4] = pt(R_IN, a0 + dIn);
+    const A = pt(rOut, a0 + dOut), B = pt(rOut, a1 - dOut);
+    const C = pt(R_IN, a1 - dIn), D = pt(R_IN, a0 + dIn);
     const ro = rOut * SCALE, ri = R_IN * SCALE;
-    return "M" + x1 + " " + y1 + "A" + ro + " " + ro + " 0 " + large + " 1 " + x2 + " " + y2
-         + "L" + x3 + " " + y3 + "A" + ri + " " + ri + " 0 " + large + " 0 " + x4 + " " + y4 + "Z";
+    return "M" + A[0] + " " + A[1] + "A" + ro + " " + ro + " 0 " + large + " 1 " + B[0] + " " + B[1]
+         + "L" + C[0] + " " + C[1] + "A" + ri + " " + ri + " 0 " + large + " 0 " + D[0] + " " + D[1] + "Z";
   }
 
-  // Les huit verres du thème « vitrail », un ton au-dessus pour l'écran.
-  const GLASS = ["#1C3E92", "#116A47", "#9A5C09", "#8C1537",
-                 "#56228C", "#0C5A66", "#9C1E5A", "#1F6B8A"];
+  // Les huit verres du thème « vitrail », aux valeurs de Theme.swift.
+  const GLASS = ["#16357F", "#0E5A3C", "#8A5208", "#7C1230",
+                 "#4B1D6B", "#0B4E57", "#8A1A4F", "#1C5E7A"];
+  const OPEN = "#2A5BC9";   // la teinte « ouverte » de la production
+  const LEAD = "#05060A";   // le plomb
 
   const wheel = $("wheel");
   let built = null;
@@ -220,46 +227,31 @@
     const n = petals.length;
     petals.forEach((p, i) => {
       const g = el("g");
-      g.appendChild(el("path", {
-        fill: p.off ? "#191B21" : GLASS[i % GLASS.length],
-        stroke: "#05060A", "stroke-width": 3 * SCALE, "stroke-linejoin": "round"
-      }));
-      // Un voile clair en haut de chaque verre : c'est ce qui fait la matière.
+      g.appendChild(el("path", { fill: p.off ? "#191B21" : GLASS[i % GLASS.length],
+                                 stroke: LEAD, "stroke-width": 3 * SCALE,
+                                 "stroke-linejoin": "round" }));
       g.appendChild(el("path", { fill: "url(#sheen)" }));
-
-      const step = (Math.PI * 2) / n, a = i * step;
-      const mid = pt((R_IN + R_OUT) / 2, a);
-      g.appendChild(el("text", {
-        x: mid[0], y: mid[1] - 7, "text-anchor": "middle", "font-size": 20.5,
-        "font-weight": 650, "letter-spacing": "-.2",
-        fill: p.off ? "rgba(255,255,255,.22)" : "#FFFFFF"
-      }, p.label));
-      g.appendChild(el("text", {
-        x: mid[0], y: mid[1] + 12, "text-anchor": "middle", "font-size": 12.5,
-        fill: p.off ? "rgba(255,255,255,.15)" : "rgba(255,255,255,.58)"
-      }, p.sub || ""));
-      g.appendChild(el("text", {
-        x: mid[0], y: mid[1] + 31, "text-anchor": "middle", "font-size": 12.5,
-        "font-weight": 600, fill: "#FFFFFF", opacity: 0
-      }, p.size || ""));
+      const m = pt((R_IN + R_OUT) / 2, i * (Math.PI * 2) / n);
+      g.appendChild(el("text", { x: m[0], y: m[1] - 8, "text-anchor": "middle",
+        "font-size": 21, "font-weight": 650, "letter-spacing": "-.2",
+        fill: p.off ? "rgba(255,255,255,.22)" : "#FFFFFF" }, p.label));
+      g.appendChild(el("text", { x: m[0], y: m[1] + 12, "text-anchor": "middle",
+        "font-size": 13,
+        fill: p.off ? "rgba(255,255,255,.15)" : "rgba(255,255,255,.58)" }, p.sub || ""));
+      g.appendChild(el("text", { x: m[0], y: m[1] + 33, "text-anchor": "middle",
+        "font-size": 13, "font-weight": 600, fill: "#FFFFFF", opacity: 0 }, p.size || ""));
       wheel.appendChild(g);
     });
-
-    // Le cœur : un rond franc, posé un demi-couloir en dedans.
-    const hub = el("circle", {
-      cx: CX, cy: CY, fill: "#05060A",
-      stroke: "rgba(255,255,255,.16)", "stroke-width": 2
-    });
+    const hub = el("circle", { cx: CX, cy: CY, fill: LEAD,
+                               stroke: "rgba(255,255,255,.2)", "stroke-width": 2 });
     wheel.appendChild(hub);
-    const hubText = el("text", {
-      x: CX, y: CY + 5, "text-anchor": "middle", "font-size": 14,
-      fill: "rgba(255,255,255,.45)"
-    });
+    const hubText = el("text", { x: CX, y: CY + 5, "text-anchor": "middle",
+                                 "font-size": 14, fill: "rgba(255,255,255,.45)" });
     wheel.appendChild(hubText);
     built = { petals: petals, hub: hub, hubText: hubText };
   }
 
-  function drawWheel(bloom, hot, hubLabel) {
+  function drawWheel(bloom, hot) {
     if (!built) return;
     const n = built.petals.length;
     const groups = wheel.querySelectorAll("g");
@@ -267,106 +259,143 @@
       const g = groups[i];
       const e = out(clamp(bloom * 1.3 - i * 0.035));
       const d = petalPath(i, n, e);
-      const glass = g.children[0], gloss = g.children[1];
-      const label = g.children[2], sub = g.children[3], size = g.children[4];
+      const glass = g.children[0];
       glass.setAttribute("d", d);
-      gloss.setAttribute("d", d);
+      g.children[1].setAttribute("d", d);
       const on = i === hot;
-      glass.setAttribute("fill",
-        built.petals[i].off ? "#191B21" : (on ? "#2F62D6" : GLASS[i % GLASS.length]));
-      glass.setAttribute("stroke", on ? "#FFFFFF" : "#05060A");
+      glass.setAttribute("fill", built.petals[i].off ? "#191B21"
+                                 : (on ? OPEN : GLASS[i % GLASS.length]));
+      glass.setAttribute("stroke", on ? "#FFFFFF" : LEAD);
       glass.setAttribute("stroke-width", (on ? 2.4 : 3) * SCALE);
       g.setAttribute("opacity", e < 0.02 ? 0 : 1);
-      label.setAttribute("opacity", e > 0.72 ? 1 : 0);
-      sub.setAttribute("opacity", e > 0.78 ? 1 : 0);
-      size.setAttribute("opacity", on && e > 0.9 ? 1 : 0);
+      g.children[2].setAttribute("opacity", e > 0.72 ? 1 : 0);
+      g.children[3].setAttribute("opacity", e > 0.78 ? 1 : 0);
+      g.children[4].setAttribute("opacity", on && e > 0.9 ? 1 : 0);
     }
     built.hub.setAttribute("r", (R_IN - INSET) * SCALE * out(clamp(bloom * 2)));
-    built.hubText.textContent = bloom > 0.8 ? (hubLabel || "") : "";
+    built.hubText.textContent = bloom > 0.8 ? "annuler" : "";
     built.hubText.setAttribute("opacity", bloom > 0.85 ? 1 : 0);
   }
 
   // ---------------------------------------------------------------
-  // La fenêtre du dossier
+  // Les icônes, dessinées. Une feuille au coin replié, et dedans ce
+  // que le fichier contient : une photo, une onde, des lignes.
   // ---------------------------------------------------------------
-  const GRID = { x: 406, y: 262, cw: 158, ch: 122, cols: 4 };
+  function icon(kind, scale) {
+    const g = el("g");
+    if (scale && scale !== 1) g.setAttribute("transform", "scale(" + scale + ")");
+    // feuille 44 x 56, coin haut-droit replié sur 14
+    g.appendChild(el("path", {
+      d: "M-22-28h26l18 14v37a5 5 0 0 1-5 5h-39a5 5 0 0 1-5-5v-46a5 5 0 0 1 5-5z",
+      fill: "url(#paper)", stroke: "rgba(0,0,0,.22)", "stroke-width": 1
+    }));
+    g.appendChild(el("path", { d: "M4-28l18 14H9a5 5 0 0 1-5-5z",
+                               fill: "#C3C9D4" }));
+    if (kind === "image") {
+      g.appendChild(el("rect", { x: -15, y: -4, width: 30, height: 24, rx: 3,
+                                 fill: "url(#shot)" }));
+      g.appendChild(el("path", { d: "M-15 20l10-11 6 6 5-5 9 10z", fill: "#1D3F74" }));
+      g.appendChild(el("circle", { cx: 7, cy: 3, r: 3.4, fill: "#F2D27A" }));
+    } else if (kind === "audio") {
+      const h = [7, 13, 20, 11, 17, 8, 12];
+      h.forEach((v, i) => g.appendChild(el("rect", {
+        x: -16 + i * 5, y: 8 - v / 2, width: 2.6, height: v, rx: 1.3,
+        fill: "#3A6EA8"
+      })));
+    } else {
+      [0, 1, 2, 3].forEach(i => g.appendChild(el("rect", {
+        x: -14, y: -4 + i * 7, width: i === 3 ? 16 : 28, height: 3, rx: 1.5,
+        fill: "#9AA3B2"
+      })));
+    }
+    return g;
+  }
+
+  // ---------------------------------------------------------------
+  // La fenêtre du dossier. Trois colonnes, trois rangs ; le fichier
+  // qui joue est toujours au centre, parce que c'est là que la roue
+  // s'ouvre -- sur lui, sans qu'on l'ait déplacé.
+  // ---------------------------------------------------------------
+  const GRID = { x: 382, y: 198, w: 668, h: 362, cols: 3, rows: 3 };
+  const CELL_W = GRID.w / GRID.cols, CELL_H = GRID.h / GRID.rows;
+  const CENTRE = 4;
+  function cell(i) {
+    return [GRID.x + (i % GRID.cols) * CELL_W + CELL_W / 2,
+            GRID.y + Math.floor(i / GRID.cols) * CELL_H + CELL_H / 2 - 8];
+  }
 
   (function sidebar() {
     const g = $("sidebarRows");
     ["Bureau", "Documents", "Photos", "Téléchargements"].forEach((name, i) => {
-      const y = 286 + i * 28;
-      const here = name === "Photos";
-      if (here) {
-        g.appendChild(el("rect", { x: 242, y: y - 15, width: 128, height: 23,
-                                   rx: 6, fill: "rgba(255,255,255,.1)" }));
-      }
-      g.appendChild(el("rect", { x: 252, y: y - 10, width: 12, height: 11,
-                                 rx: 2.5, fill: "rgba(255,255,255,.26)" }));
+      const y = 258 + i * 28, here = name === "Photos";
+      if (here) g.appendChild(el("rect", { x: 242, y: y - 15, width: 128, height: 23,
+                                           rx: 6, fill: "rgba(255,255,255,.1)" }));
+      g.appendChild(el("rect", { x: 252, y: y - 10, width: 12, height: 11, rx: 2.5,
+                                 fill: "rgba(255,255,255,.26)" }));
       g.appendChild(el("text", { x: 272, y: y, "font-size": 11.5,
         fill: here ? "rgba(255,255,255,.82)" : "rgba(255,255,255,.4)" }, name));
     });
   })();
 
-  function cell(i) {
-    return [GRID.x + (i % GRID.cols) * GRID.cw + GRID.cw / 2,
-            GRID.y + Math.floor(i / GRID.cols) * GRID.ch];
-  }
-
   function setTiles(list) {
     const g = $("tiles");
     g.textContent = "";
     list.forEach((f, i) => {
+      if (!f) return;
       const c = cell(i);
       const row = el("g", { opacity: f.fade === undefined ? 1 : f.fade });
-      if (f.fresh) {
-        row.appendChild(el("rect", {
-          x: c[0] - 63, y: c[1] - 18, width: 126, height: 100, rx: 11,
-          fill: "rgba(255,255,255,.1)", stroke: "rgba(255,255,255,.32)"
-        }));
-      }
-      row.appendChild(el("text", { x: c[0], y: c[1] + 30, "text-anchor": "middle",
-                                   "font-size": 42 }, f.glyph));
-      row.appendChild(el("text", {
-        x: c[0], y: c[1] + 55, "text-anchor": "middle", "font-size": 11,
-        fill: f.fresh ? "#FFFFFF" : "rgba(255,255,255,.72)"
-      }, f.name.length > 19 ? f.name.slice(0, 17) + "…" : f.name));
-      row.appendChild(el("text", {
-        x: c[0], y: c[1] + 70, "text-anchor": "middle", "font-size": 9.5,
-        fill: "rgba(255,255,255,.34)"
-      }, f.size));
+      if (f.fresh) row.appendChild(el("rect", {
+        x: c[0] - 62, y: c[1] - 36, width: 124, height: 100, rx: 11,
+        fill: "rgba(255,255,255,.1)", stroke: "rgba(255,255,255,.32)"
+      }));
+      const art = icon(f.kind, 0.92);
+      art.setAttribute("transform", "translate(" + c[0] + " " + c[1] + ") scale(.92)");
+      row.appendChild(art);
+      row.appendChild(el("text", { x: c[0], y: c[1] + 44, "text-anchor": "middle",
+        "font-size": 11.5, fill: f.fresh ? "#FFFFFF" : "rgba(255,255,255,.74)"
+      }, f.name.length > 18 ? f.name.slice(0, 16) + "…" : f.name));
+      row.appendChild(el("text", { x: c[0], y: c[1] + 59, "text-anchor": "middle",
+        "font-size": 10, fill: "rgba(255,255,255,.34)" }, f.size));
       g.appendChild(row);
     });
   }
+
+  function setGhost(kind) {
+    const g = $("ghost");
+    g.textContent = "";
+    g.appendChild(icon(kind, 0.8));
+  }
+
+  // ---------------------------------------------------------------
+  const KEYS = [{ key: "⇧", caption: "convertir" },
+                { key: "⌃", caption: "outils" },
+                { key: "⇧⌃", caption: "actions" }];
 
   function setKeys(lit) {
     const keys = $("keys");
     keys.textContent = "";
     KEYS.forEach((k, i) => {
-      const x = 906 + i * 98, y = 52, on = lit.indexOf(k.key) >= 0;
-      keys.appendChild(el("rect", {
-        x: x, y: y, width: 86, height: 62, rx: 12,
+      const x = 906 + i * 98, y = 44, on = lit.indexOf(k.key) >= 0;
+      keys.appendChild(el("rect", { x: x, y: y, width: 86, height: 62, rx: 12,
         fill: on ? "#FFFFFF" : "rgba(255,255,255,.05)",
-        stroke: on ? "#FFFFFF" : "rgba(255,255,255,.14)"
-      }));
-      keys.appendChild(el("text", {
-        x: x + 43, y: y + 35, "text-anchor": "middle", "font-size": 23,
-        fill: on ? "#0a0b0e" : "rgba(255,255,255,.62)"
-      }, k.key));
-      keys.appendChild(el("text", {
-        x: x + 43, y: y + 52, "text-anchor": "middle", "font-size": 10.5,
-        fill: on ? "rgba(10,11,14,.6)" : "rgba(255,255,255,.3)"
+        stroke: on ? "#FFFFFF" : "rgba(255,255,255,.14)" }));
+      keys.appendChild(el("text", { x: x + 43, y: y + 35, "text-anchor": "middle",
+        "font-size": 23, fill: on ? "#0a0b0e" : "rgba(255,255,255,.62)" }, k.key));
+      keys.appendChild(el("text", { x: x + 43, y: y + 52, "text-anchor": "middle",
+        "font-size": 10.5, fill: on ? "rgba(10,11,14,.6)" : "rgba(255,255,255,.3)"
       }, k.caption));
     });
   }
 
   function toast(on, title, sub) {
     $("toast").setAttribute("opacity", on ? 1 : 0);
-    $("toast").setAttribute("transform", "translate(64 616)");
+    $("toast").setAttribute("transform", "translate(64 600)");
     $("toastTitle").textContent = title;
     $("toastSub").textContent = sub;
   }
   function place(node, x, y, opacity) {
-    node.setAttribute("transform", "translate(" + x + " " + y + ")");
+    const s = node.id === "ghost" ? " scale(.8)" : "";
+    node.setAttribute("transform", "translate(" + x + " " + y + ")" + s);
     if (opacity !== undefined) node.setAttribute("opacity", clamp(opacity));
   }
 
@@ -374,99 +403,125 @@
   // Les roues, telles qu'elles sont dans l'app
   // ---------------------------------------------------------------
   const IMAGE = [
-    { label: "JPG",  sub: "90 %",   size: "312 ko" },
-    { label: "PNG",  sub: "",       size: "2,8 Mo" },
-    { label: "HEIC", sub: "85 %",   size: "240 ko" },
-    { label: "AVIF", sub: "80 %",   size: "180 ko" },
-    { label: "TIFF", sub: "",       size: "9,4 Mo" },
-    { label: "PDF",  sub: "A4",     size: "420 ko" },
+    { label: "JPG", sub: "90 %", size: "312 ko" },
+    { label: "PNG", sub: "", size: "2,8 Mo" },
+    { label: "HEIC", sub: "85 %", size: "240 ko" },
+    { label: "AVIF", sub: "80 %", size: "180 ko" },
+    { label: "TIFF", sub: "", size: "9,4 Mo" },
+    { label: "PDF", sub: "A4", size: "420 ko" },
     { label: "WEBP", sub: "ffmpeg", off: true }
   ];
   const TOOLS = [
-    { label: "Compresser", sub: "JPG 60 %",   size: "140 ko" },
-    { label: "2048 px",    sub: "largeur",    size: "1,1 Mo" },
-    { label: "1080 px",    sub: "largeur",    size: "380 ko" },
-    { label: "Nettoyer",   sub: "EXIF / GPS", size: "6,8 Mo" },
-    { label: "Icône",      sub: "ICNS",       size: "160 ko" }
+    { label: "Compresser", sub: "JPG 60 %", size: "140 ko" },
+    { label: "2048 px", sub: "largeur", size: "1,1 Mo" },
+    { label: "1080 px", sub: "largeur", size: "380 ko" },
+    { label: "Nettoyer", sub: "EXIF / GPS", size: "6,8 Mo" },
+    { label: "Icône", sub: "ICNS", size: "160 ko" }
   ];
   const AUDIO = [
-    { label: "Texte",       sub: "transcrire", size: "2 ko" },
-    { label: "Sous-titres", sub: "SRT",        size: "3 ko" },
-    { label: "-14 LUFS",    sub: "ffmpeg",     off: true },
-    { label: "Couper",      sub: "30 s",       size: "240 ko" }
+    { label: "Texte", sub: "transcrire", size: "2 ko" },
+    { label: "Sous-titres", sub: "SRT", size: "3 ko" },
+    { label: "-14 LUFS", sub: "ffmpeg", off: true },
+    { label: "Couper", sub: "30 s", size: "240 ko" }
   ];
   const ACTIONS = [
-    { label: "Étagère",  sub: "sous la main" },
-    { label: "Copier",   sub: "le fichier" },
+    { label: "Étagère", sub: "sous la main" },
+    { label: "Copier", sub: "le fichier" },
     { label: "Déplacer", sub: "vers…" },
-    { label: "AirDrop",  sub: "envoyer" },
-    { label: "Révéler",  sub: "dans le Finder" },
+    { label: "AirDrop", sub: "envoyer" },
+    { label: "Révéler", sub: "dans le Finder" },
     { label: "Terminal", sub: "ouvrir ici" }
   ];
-  const KEYS = [
-    { key: "⇧",  caption: "convertir" },
-    { key: "⌃",  caption: "outils" },
-    { key: "⇧⌃", caption: "actions" }
-  ];
-  const BASE = [
-    { glyph: "🖼", name: "photo.heic",  size: "4,1 Mo" },
-    { glyph: "🖼", name: "plage.jpg",   size: "2,2 Mo" },
-    { glyph: "🖼", name: "atelier.png", size: "6,8 Mo" },
-    { glyph: "🎙", name: "mémo.m4a",    size: "1,1 Mo" }
+
+  const SHELF = [
+    { kind: "image", name: "plage.jpg", size: "2,2 Mo" },
+    { kind: "image", name: "atelier.png", size: "6,8 Mo" },
+    { kind: "image", name: "dune.tiff", size: "12,4 Mo" },
+    { kind: "text", name: "notes.txt", size: "4 ko" },
+    { kind: "image", name: "photo.heic", size: "4,1 Mo" },
+    { kind: "audio", name: "mémo.m4a", size: "1,1 Mo" },
+    { kind: "image", name: "ciel.jpg", size: "3,0 Mo" }
   ];
 
-  // Une scène type : on prend le fichier dans le dossier, on le porte au
-  // milieu, la roue s'ouvre là, on choisit, on relâche — et le résultat
-  // apparaît dans le dossier, à côté de l'original qui reste.
+  // Le fichier qui joue prend la case du milieu : la roue s'ouvre sur lui.
+  function layout(actorName) {
+    const rest = SHELF.filter(f => f.name !== actorName);
+    const actor = SHELF.find(f => f.name === actorName);
+    const out = rest.slice(0, CENTRE);
+    out.push(actor);
+    return out.concat(rest.slice(CENTRE));
+  }
+
+  // ---------------------------------------------------------------
+  // Le curseur : une trajectoire, pas un minutage. Il part du fichier,
+  // sort vers une pétale, puis balaie l'arc jusqu'à la suivante. La
+  // pétale allumée est déduite de sa position, donc le survol glisse
+  // d'une pétale à l'autre au lieu de sauter.
+  // ---------------------------------------------------------------
+  const AIM = 148;
+
+  function cursorAt(t, o, n) {
+    const a1 = o.first * (Math.PI * 2) / n;
+    const a2 = o.pick * (Math.PI * 2) / n;
+    // la dérive d'une main posée, deux pixels, jamais immobile
+    const drift = [Math.sin(t * 2.1) * 2, Math.cos(t * 1.7) * 1.6];
+
+    if (t < o.reach) return [CX + drift[0], CY + drift[1]];
+    if (t < o.sweep) {
+      const k = settle((t - o.reach) / 0.55);
+      const p = pt(AIM * k, a1);
+      return [p[0] + drift[0], p[1] + drift[1]];
+    }
+    // d'une pétale à l'autre par l'arc, à rayon constant : le survol
+    // traverse les pétales du chemin, comme une vraie souris
+    let d = a2 - a1;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    const k = smooth((t - o.sweep) / 0.75);
+    const p = pt(AIM, a1 + d * k);
+    return [p[0] + drift[0], p[1] + drift[1]];
+  }
+
   function act(o) {
-    const GRAB = 0.3, CARRY = 1.3;
+    const n = o.petals.length;
     return function (t) {
-      const from = cell(o.from);
-      const start = [from[0], from[1] + 22];
-      const k = ease(clamp((t - GRAB) / (CARRY - GRAB)));
-      const mx = lerp(start[0], CX, k), my = lerp(start[1], CY, k);
-      const held = t > GRAB && t < o.release;
+      const centre = cell(CENTRE);
+      const held = t > 0.3 && t < o.release;
 
-      setKeys(t > 0.75 && t < o.release ? [o.key] : []);
+      setKeys(t > 0.55 && t < o.release ? [o.key] : []);
       $("keys").setAttribute("opacity", 1);
 
-      const files = BASE.map((f, i) =>
-        i === o.from ? { glyph: f.glyph, name: f.name, size: f.size,
+      const files = layout(o.actor).map((f, i) =>
+        i === CENTRE ? { kind: f.kind, name: f.name, size: f.size,
                          fade: held ? 0.22 : 1 } : f);
       if (t > o.release + 0.2) {
-        files.splice(o.from + 1, 0, {
-          glyph: o.result.glyph, name: o.result.name, size: o.result.size,
+        files.splice(CENTRE + 1, 0, {
+          kind: o.result.kind, name: o.result.name, size: o.result.size,
           fresh: t < o.release + 1.7
         });
       }
       setTiles(files);
 
-      const bloom = out(clamp((t - o.open) / 0.75));
-      const dying = t > o.release ? clamp(1 - (t - o.release) / 0.3) : 1;
+      const bloom = out(clamp((t - o.open) / 0.7));
+      const dying = t > o.release ? clamp(1 - (t - o.release) / 0.28) : 1;
       $("wheel").setAttribute("opacity", bloom > 0 ? dying : 0);
       $("veil").setAttribute("opacity", bloom * 0.95 * dying);
-      $("veil").setAttribute("r", 244 * (0.7 + 0.3 * bloom));
+      $("veil").setAttribute("r", 300 * (0.72 + 0.28 * bloom));
 
-      const hot = t < o.aim ? o.first : o.pick;
-      drawWheel(bloom, t < o.release ? hot : -1, "annuler");
+      const c = cursorAt(t, o, n);
+      drawWheel(bloom, t < o.release && bloom > 0.5 ? hit(c[0], c[1], n) : -1);
 
-      $("ghostGlyph").textContent = BASE[o.from].glyph;
-      $("ghostName").textContent = BASE[o.from].name;
-
+      setGhost(o.kind);
       if (held) {
-        const target = bloom > 0.55
-          ? pt(R_OUT - 26, (hot * Math.PI * 2) / o.petals.length)
-          : [mx, my];
-        const g = ease(clamp((t - o.open - 0.35) / 0.55));
-        const px = lerp(mx, target[0], g), py = lerp(my, target[1], g);
-        place($("cursor"), px, py, 1);
-        place($("ghost"), px + 30 * g, py + 30 * g, 1 - 0.45 * g);
+        place($("cursor"), c[0], c[1], 1);
+        const lift = smooth((t - o.reach) / 0.4);
+        place($("ghost"), c[0] + 26 * lift, c[1] + 24 * lift, 1 - 0.45 * lift);
       } else {
-        place($("cursor"), mx, my, t < GRAB ? out(t / 0.3) : 0);
-        place($("ghost"), mx, my, 0);
+        place($("cursor"), centre[0], centre[1], t < 0.3 ? out(t / 0.3) : 0);
+        place($("ghost"), centre[0], centre[1], 0);
       }
 
-      toast(t > o.release + 0.45, o.toast[0],
+      toast(t > o.release + 0.4, o.toast[0],
             typeof o.toast[1] === "function" ? o.toast[1](t - o.release) : o.toast[1]);
     };
   }
@@ -475,75 +530,75 @@
     {
       len: 5, petals: IMAGE,
       title: "On ne l'ouvre jamais.",
-      sub: "Un fichier qu'on glisse, une touche qu'on tient, et la roue s'ouvre sous la souris.",
+      sub: "Un fichier qu'on tient, une touche qu'on presse — et la roue s'ouvre là, sur lui.",
       run: function (t) {
-        const from = cell(0), start = [from[0], from[1] + 22];
-        const k = ease(clamp((t - 0.4) / 1.4));
-        const mx = lerp(start[0], CX, k), my = lerp(start[1], CY, k);
-        const held = t > 0.4;
-        setKeys(t > 1.5 ? ["⇧"] : []);
-        $("keys").setAttribute("opacity", clamp((t - 0.9) / 0.4));
-        setTiles(BASE.map((f, i) => i === 0
-          ? { glyph: f.glyph, name: f.name, size: f.size, fade: held ? 0.22 : 1 } : f));
-        $("ghostGlyph").textContent = "🖼";
-        $("ghostName").textContent = "photo.heic";
-        place($("ghost"), mx, my, held ? 1 : 0);
-        place($("cursor"), mx, my - 30, 1);
-        const bloom = out(clamp((t - 2.1) / 1));
+        const c = cell(CENTRE);
+        const held = t > 0.3;
+        setKeys(t > 1.2 ? ["⇧"] : []);
+        $("keys").setAttribute("opacity", clamp((t - 0.7) / 0.4));
+        setTiles(layout("photo.heic").map((f, i) => i === CENTRE
+          ? { kind: f.kind, name: f.name, size: f.size, fade: held ? 0.22 : 1 } : f));
+        setGhost("image");
+        const drift = [Math.sin(t * 2.1) * 2, Math.cos(t * 1.7) * 1.6];
+        place($("ghost"), c[0] + drift[0], c[1] + drift[1], held ? 1 : 0);
+        place($("cursor"), c[0] + drift[0], c[1] + drift[1], 1);
+        const bloom = out(clamp((t - 1.6) / 1));
         $("wheel").setAttribute("opacity", bloom > 0 ? 1 : 0);
         $("veil").setAttribute("opacity", bloom * 0.95);
-        $("veil").setAttribute("r", 244 * (0.7 + 0.3 * bloom));
-        drawWheel(bloom, -1, "annuler");
+        $("veil").setAttribute("r", 300 * (0.72 + 0.28 * bloom));
+        drawWheel(bloom, -1);
         toast(false, "", "");
       }
     },
     {
-      len: 5.5, petals: IMAGE,
+      len: 5.6, petals: IMAGE,
       title: "La taille est dite avant.",
       sub: "Chaque pétale annonce ce que pèsera le fichier. On relâche dessus, c'est fait.",
-      run: act({ key: "⇧", from: 0, petals: IMAGE, open: 0.65, aim: 1.7, release: 3.2,
+      run: act({ key: "⇧", actor: "photo.heic", kind: "image", petals: IMAGE,
+                 open: 0.55, reach: 1.25, sweep: 2.1, release: 3.3,
                  first: 2, pick: 0,
-                 result: { glyph: "🖼", name: "photo.jpg", size: "312 ko" },
+                 result: { kind: "image", name: "photo.jpg", size: "312 ko" },
                  toast: ["photo.jpg écrit à côté",
                          "4,1 Mo → 312 ko · l'original est intact"] })
     },
     {
-      len: 5, petals: TOOLS,
+      len: 5.4, petals: TOOLS,
       title: "⌃ ouvre les outils.",
       sub: "Compresser, redimensionner, nettoyer les métadonnées, faire une icône.",
-      run: act({ key: "⌃", from: 2, petals: TOOLS, open: 0.65, aim: 1.6, release: 3,
+      run: act({ key: "⌃", actor: "atelier.png", kind: "image", petals: TOOLS,
+                 open: 0.55, reach: 1.2, sweep: 2, release: 3.2,
                  first: 0, pick: 2,
-                 result: { glyph: "🖼", name: "atelier 1080.png", size: "380 ko" },
+                 result: { kind: "image", name: "atelier 1080.png", size: "380 ko" },
                  toast: ["Redimensionné à 1080 px",
                          "le rapport est gardé, jamais déformé"] })
     },
     {
-      len: 5.5, petals: AUDIO,
+      len: 5.6, petals: AUDIO,
       title: "Un audio ? ⌃ puis Texte.",
       sub: "La transcription tourne sur la machine. Rien ne part sur un serveur.",
-      run: act({ key: "⌃", from: 3, petals: AUDIO, open: 0.65, aim: 1.5, release: 3,
+      run: act({ key: "⌃", actor: "mémo.m4a", kind: "audio", petals: AUDIO,
+                 open: 0.55, reach: 1.2, sweep: 2, release: 3.2,
                  first: 1, pick: 0,
-                 result: { glyph: "📄", name: "mémo.txt", size: "2 ko" },
+                 result: { kind: "text", name: "mémo.txt", size: "2 ko" },
                  toast: ["mémo.txt écrit", function (dt) {
                    const p = "Bonjour, ceci est un test de transcription.";
-                   const n = Math.round(clamp((dt - 0.6) / 1.4) * p.length);
-                   return p.slice(0, n) + (n < p.length ? "▍" : "");
+                   const k = Math.round(clamp((dt - 0.6) / 1.4) * p.length);
+                   return p.slice(0, k) + (k < p.length ? "▍" : "");
                  }] })
     },
     {
-      len: 5, petals: ACTIONS,
+      len: 5.4, petals: ACTIONS,
       title: "⇧⌃ : les actions.",
       sub: "Copier, déplacer, AirDrop — et l'étagère, pour poser des fichiers en route.",
-      run: act({ key: "⇧⌃", from: 1, petals: ACTIONS, open: 0.65, aim: 1.5, release: 2.9,
+      run: act({ key: "⇧⌃", actor: "plage.jpg", kind: "image", petals: ACTIONS,
+                 open: 0.55, reach: 1.2, sweep: 2, release: 3.2,
                  first: 2, pick: 0,
-                 result: { glyph: "🖼", name: "plage.jpg", size: "2,2 Mo" },
+                 result: { kind: "image", name: "plage.jpg", size: "2,2 Mo" },
                  toast: ["Posé sur l'étagère",
                          "3 fichiers en attente · ressortir les déplace"] })
     }
   ];
 
-  // ---------------------------------------------------------------
-  // Lecture
   // ---------------------------------------------------------------
   const total = scenes.reduce((s, x) => s + x.len, 0);
   let clock = 0, last = 0, playing = true, lastScene = -1;

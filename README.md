@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.14.1** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.14.2** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -415,9 +415,24 @@ décalage angulaire vaut `asin(4,5 / r)` — c'est ce calcul, et pas un angle
 fixe, qui donne les bords parallèles. Si la roue est retouchée dans l'app, les
 constantes en tête du script sont les seules à reprendre.
 
-La scène est une vraie fenêtre de dossier, au milieu du cadre : on y prend un
-fichier, on le porte au centre, **la roue s'ouvre là**, et le résultat
-**apparaît dans le dossier**, à côté de l'original qui reste. C'est la seule
+La scène est une vraie fenêtre de dossier, au milieu du cadre. Le fichier qui
+joue occupe la case centrale et **ne bouge pas** : la roue s'ouvre *sur lui*,
+comme dans l'app — on ne porte rien au milieu de l'écran, on presse une touche
+et la roue est là. Le résultat **apparaît dans le dossier**, à côté de
+l'original qui reste.
+
+Deux choses font que ça ne ressemble pas à une animation :
+
+**La pétale allumée est déduite de la position du curseur**, par le même test
+d'angle que `WheelView.hitTest` — pas par un minutage. Le curseur sort du
+centre vers une pétale, puis **balaie l'arc** à rayon constant jusqu'à la
+suivante ; le survol traverse donc les pétales du chemin au lieu de sauter de
+l'une à l'autre. Un minutage donnait un changement sec que l'œil lit tout de
+suite comme faux.
+
+**Le curseur dérive de deux pixels**, lentement, sur deux sinusoïdes de
+fréquences différentes, et il **dépasse légèrement** sa cible avant d'y
+revenir. Une main posée n'est jamais immobile et n'arrive jamais pile. C'est la seule
 mise en scène qui dit ce que fait l'app — un convertisseur qui travaille là où
 le fichier est déjà, sans fenêtre à ouvrir.
 
@@ -427,9 +442,15 @@ l'original **reste** (il pâlit pendant le glisser, il ne disparaît pas), et la
 transcription s'écrit en local.
 
 Côté couleur, l'habillage est **blanc et neutre** — halo du curseur, touches
-allumées, liseré de la pétale visée, libellés. Seuls les verres de la roue
-gardent les teintes du thème « vitrail », parce que ce sont celles de l'app.
-Aucun beige : il tirait l'ensemble vers une identité qui n'est pas la sienne.
+allumées, liseré de la pétale visée, libellés. Aucun beige : il tirait
+l'ensemble vers une identité qui n'est pas la sienne. Les verres de la roue,
+eux, sont les **valeurs exactes de `Theme.swift`** (les huit du vitrail, et
+`#2A5BC9` pour la pétale ouverte), pas une version éclaircie « pour l'écran ».
+
+Les icônes de fichier sont dessinées : une feuille au coin replié, et dedans ce
+que le fichier contient — une photo, une onde, des lignes de texte. Des emoji y
+étaient avant ; ils changent de dessin d'une machine à l'autre et ne
+ressemblent à rien d'imprimable.
 
 ## L'icône
 
