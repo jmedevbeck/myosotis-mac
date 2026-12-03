@@ -1583,7 +1583,7 @@ enum SelfTest {
         view.expanded = nil
         view.selectedOption = nil
 
-                // Modifiers. The tap only listens, so anything the Finder already uses
+        // Modifiers. The tap only listens, so anything the Finder already uses
         // during a drag has to be left alone or the file gets copied or moved
         // behind the user's back.
         check("⇧ = convertir", DragMonitor.ring(for: [.maskShift]) == .convert)
