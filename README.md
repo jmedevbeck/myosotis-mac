@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.14.3** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.14.4** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -12,6 +12,7 @@ dossiers surveillés qui convertissent tout seuls, toute l'interface en
 GitHub.
 
 Dépôt : <https://github.com/jmedevbeck/myosotis-mac>
+Ce que chaque version a changé : [CHANGELOG.md](CHANGELOG.md).
 
 ## Installer
 
@@ -1036,6 +1037,7 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `tools/release.sh` | construit, vérifie la signature, publie la release |
 | `tools/motion/myosotis.html` | le film : navigateur, fenêtre d'aide, gravure |
 | `tools/make-film.swift` | grave ce film en .mp4, hors écran, sans ffmpeg |
+| `CHANGELOG.md` | ce que chaque version a changé, build par build |
 
 ## Pas encore fait
 

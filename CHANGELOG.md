@@ -1,0 +1,292 @@
+# Journal des versions
+
+Ce que chaque version a changé, de la plus récente à la plus ancienne.
+
+Deux choses à savoir pour lire ce fichier honnêtement :
+
+- **Toutes les livraisons portent la date du 3 décembre 2026 dans git.** Le
+  dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
+  travail, mais les dates de commit ne mesurent rien.
+- **Seules quatre versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2 et
+  0.14.3. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  « non publiée ».
+
+Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
+mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.14.4 — build 25
+
+Correction des dix constats de l'[audit de sécurité et de qualité](#laudit-du-3-décembre-2026)
+mené sur la 0.14.3. Aucune faille critique n'avait été trouvée ; deux vrais
+bugs l'avaient été.
+
+**Les deux vrais bugs**
+
+- **Dossiers surveillés : la recette d'un dossier pouvait s'appliquer à un
+  autre.** La file d'attente était commune à tous les dossiers, mais la recette
+  passée au moment de la vider était celle du dossier qui venait de se
+  déclencher. Un fichier arrivant dans B pendant que A se vidait sortait
+  converti avec la recette de A, rangé dans A/Converti. La recette voyage
+  maintenant avec le fichier.
+- **« Originaux → Corbeille » jetait le mauvais fichier.** Le réglage agissait
+  sur ce qui avait été glissé, pas sur ce qui avait été consommé. Une image
+  d'une séquence de 200 : les 200 encodées, une seule à la corbeille, un trou
+  dans la prise. Un dossier glissé : tout le dossier partait, fichiers jamais
+  touchés compris. Le résultat d'une conversion déclare désormais ce qu'elle a
+  réellement mangé.
+
+**Durcissement**
+
+- **Extraction plafonnée.** `ditto` et `tar` remplissaient le disque sans rien
+  demander — une archive de 42 ko peut en produire des pétaoctets. La
+  destination est pesée pendant l'extraction et l'outil arrêté au-delà de
+  200 fois la taille de l'archive, jamais en dessous de 2 Go.
+- **Les liens symboliques qui sortent du dossier déballé sont retirés.** Un lien
+  nommé `notes` visant `~/.ssh` n'a rien à faire dans une archive.
+- **ffmpeg n'est plus pris dans un dossier ouvert en écriture à tout le
+  monde**, `/usr/local/bin` compris : il hériterait de l'autorisation
+  Accessibilité de l'app. Homebrew et MacPorts installent sans cette
+  permission, donc rien de normal n'est perdu.
+- **ffmpeg tourne avec `-protocol_whitelist file,crypto,data`.** Un fichier
+  d'entrée truqué ne lui fera pas ouvrir le réseau.
+- **`./` devant chaque nom passé à `zip`.** Un fichier nommé `-T.txt` est un nom
+  de fichier légal, et `zip` le lisait comme une option.
+
+**Robustesse**
+
+- **Le script de mise à jour reçoit ses chemins en arguments** au lieu d'être
+  recousu par interpolation : un chemin contenant `"`, `$` ou `` ` `` ne casse
+  plus rien. Et il **remet l'app en place si l'échange échoue** — avant,
+  l'utilisateur pouvait se retrouver sans app du tout.
+- **Une recette « séquence » ne peut plus surveiller un dossier.** Chaque image
+  qui arrivait relançait la détection de toute la prise, donc N encodages
+  partiels pour N images.
+- **Les chemins sont comparés liens résolus.** Un dossier derrière un lien
+  symbolique (`/tmp`, un disque externe, un dossier Dropbox) était surveillé et
+  ne se déclenchait jamais, sans la moindre erreur.
+- **L'historique « déjà traité » est une liste ordonnée.** Un `Set` n'a pas de
+  début : le plafond gardait 2 000 entrées arbitraires là où le commentaire
+  promettait les plus récentes.
+- **Un `%` dans le nom d'une séquence** est doublé avant d'aller à ffmpeg.
+
+**Tests** — 29 vérifications nouvelles, une par constat ou peu s'en faut :
+**423 ok, 0 échec, 87 ignoré**.
+
+Ce qui n'est **pas** couvert, et pourquoi :
+
+- Le premier bug n'a pas de test. Il est corrigé en rendant la faute impossible
+  à écrire — la fonction ne prend plus de recette en paramètre — et il ne reste
+  rien à vérifier que le type n'impose déjà.
+- Le plafond anti-bombe n'est testé que sur son arithmétique et sur les liens
+  qui s'échappent. Fabriquer une vraie archive de 2 Go dans l'autotest coûtait
+  plus qu'il ne rapportait.
+- Le refus d'une recette « séquence » sur un dossier surveillé se trouve dans du
+  code que l'autotest n'atteint pas.
+- Les seuils — 200 fois, 2 Go, 2 000 entrées — sont un choix, pas une mesure.
+
+---
+
+## 0.14.3 — build 24 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.14.3)
+
+**Rien ne change dans la conversion.** Cette version est cosmétique.
+
+- **Refonte du motion design.** La bande se lisait comme une bande générée. Un
+  ressort amorti intégré à la main remplace les courbes de Bézier : chaque
+  pétale a sa raideur et part 34 ms après la précédente, aucune n'atterrit sur
+  la même image. La fermeture passe à 0,20 s contre 0,64 s à l'ouverture. Le
+  bruit de la main somme trois octaves aux fréquences incommensurables au lieu
+  de deux sinusoïdes qui bouclaient en une seconde. Chaque scène a ses propres
+  mesures. Un vrai pointeur macOS, du grain, une vignette, SF Pro.
+- **Un défaut réel attrapé au passage** : au dernier instant d'une scène,
+  l'animation restait sur l'image précédente quand on la mettait en pause.
+- **`tools/make-film.swift`** : grave la page en `.mp4` sans ffmpeg. La page est
+  chargée dans une WKWebView hors écran et on lui demande une image à l'instant
+  t, donc deux gravures donnent le même fichier à l'octet près.
+- **Le film sort en *faststart*** : la table des images est écrite devant les
+  données et non derrière, sans quoi un lecteur web doit télécharger le fichier
+  entier avant la première image — et la plupart des forums renoncent et
+  affichent une pièce jointe.
+- Le débit du film est un argument, pour tenir sous le plafond d'un forum.
+
+---
+
+## 0.14.2 — build 23 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.14.2)
+
+Motion design, trois défauts corrigés.
+
+- **Les emoji disparaissent.** Ils changent de dessin d'une machine à l'autre.
+  Les icônes sont dessinées : une feuille au coin replié, et dedans ce que le
+  fichier contient.
+- **La roue s'ouvre sur le fichier.** Avant, le fichier se faisait porter au
+  milieu du cadre avant que la roue s'ouvre — ce n'est pas ce que fait l'app.
+- **Le curseur balaie au lieu de sauter.** La pétale allumée est déduite de la
+  position du curseur par le même test d'angle que `WheelView`, et le curseur
+  balaie l'arc à rayon constant. Il dérive de deux pixels et dépasse légèrement
+  sa cible avant d'y revenir.
+- Les verres reprennent les valeurs exactes de `Theme.swift`.
+
+Avec, les notes de version et le brouillon d'annonce pour le forum.
+
+---
+
+## 0.14.1 — build 22 · non publiée
+
+- **Le motion design se passe dans un vrai dossier.** La mise en scène
+  précédente montrait une roue en l'air à côté d'une carte de fichier : elle ne
+  disait pas ce que fait l'app. Maintenant il y a une fenêtre de dossier, on y
+  prend un fichier, la roue s'ouvre là, le résultat apparaît à côté de
+  l'original qui reste.
+- **L'habillage perd son beige**, qui tirait vers une identité qui n'est pas la
+  sienne. Seuls les verres de la roue gardent les teintes du vitrail.
+
+---
+
+## 0.14.0 — build 21 · non publiée
+
+- **L'animation entre dans la fenêtre d'aide.** Même fichier que celui qu'on
+  enregistre pour les réseaux : `build.sh` le copie dans le bundle, un WKWebView
+  l'affiche, pas de seconde version à tenir à jour. En mode embarqué la page
+  enlève son propre cadre et garde ses cinq boutons de scène.
+- **Clôture de l'enquête sur l'aperçu « fichier copié »** : modifier n'importe
+  quel fichier du dossier de captures le déclenche, la même opération ailleurs
+  ne déclenche rien. C'est le dossier qui est surveillé, pas l'action. Rien à
+  changer dans le code de Myosotis.
+
+---
+
+## 0.13.3 — build 20 · non publiée
+
+- **L'étagère s'aligne.** Les lignes tombaient au fond d'une fenêtre vide
+  (`isFlipped` manquant) ; les croix suivaient la fin de chaque nom au lieu de
+  faire une colonne. Le nom seul se tronque, par le milieu, l'extension étant la
+  dernière chose à couper.
+- Le pied de page sort de la zone défilante, les lignes s'éclairent au survol,
+  la taille est affichée, un double-clic révèle le fichier.
+- **L'aperçu « fichier copié » n'était pas nous** : la corrélation était vraie
+  mais à l'envers. Une capture d'écran était prise à chaque usage de l'app, pour
+  en montrer le résultat.
+
+---
+
+## 0.13.2 — build 19 · non publiée
+
+- **La fenêtre « Comment ça marche » s'ouvrait vide.** La vue de texte est
+  montée selon la recette complète — cadre de départ réel, hauteur libre,
+  largeur épinglée, conteneur qui suit la largeur — en TextKit 1 explicitement,
+  parce que TextKit 2 laisse `layoutManager` à nil et rend la hauteur
+  immesurable. Le fond est peint au lieu d'être hérité.
+  *La cause exacte n'a jamais été reproduite hors de l'app ; ce qui est corrigé
+  tient quelle qu'elle soit.*
+- **`tools/motion/myosotis.html`** : cinq scènes de cinq secondes, en boucle. La
+  roue n'y est pas redessinée à l'œil — rayons, plomb, verres et couloir à
+  distance constante viennent de `WheelView.swift`.
+
+---
+
+## 0.13.1 — build 18 · non publiée
+
+- **Convertir une voix en M4A échouait.** Pas « sortait moche » : échouait. AAC
+  refuse un débit trop haut pour la source ; à 22 050 Hz mono le plafond est
+  64 kbps, et la pétale en demandait 256. Le débit est désormais demandé à
+  l'encodeur lui-même plutôt que lu dans une table maison. Même calcul dans
+  l'estimateur de taille, qui annonçait 64 ko pour un fichier de 18.
+- *Pourquoi les tests ne l'avaient pas vu : la fixture audio était en 44 100 Hz
+  stéréo, où le même chemin marchait.* Une fixture voix en 22 050 Hz mono a été
+  ajoutée.
+
+---
+
+## 0.13.0 — build 17 · non publiée
+
+Les trois choses qui manquaient pour que quelqu'un d'autre puisse s'en servir.
+
+- **Licence MIT** (Jules Becker — Human Love Digital). Un dépôt public sans
+  licence, c'est tous droits réservés : personne ne pouvait légalement s'en
+  servir.
+- **Le README explique l'installation sans notarisation.** L'app est signée
+  localement, donc Gatekeeper la bloque au premier lancement.
+- **La fenêtre « Comment ça marche »**, une fois au premier lancement,
+  rouvrable depuis le menu. L'app n'a ni icône du Dock ni fenêtre principale :
+  tout part d'un geste que personne ne peut deviner.
+- **L'étagère dit ce qu'elle fait.** Elle tranchait seule entre copier et
+  déplacer selon le disque d'arrivée. C'est maintenant un réglage, qui déplace
+  par défaut — et la ligne disparaît après un déplacement, au lieu de pointer
+  vers un fichier parti.
+- Un détecteur de clés dupliquées dans `check-strings.sh` : une clé en double
+  dans un dictionnaire Swift littéral ne casse pas la compilation, elle tue
+  l'app au démarrage.
+
+---
+
+## 0.12.0 — build 16 · non publiée
+
+- **Nouveau nom : Myosotis.** Plus aucune référence à l'app d'origine ni à son
+  éditeur, ni dans le code ni dans le README. L'identifiant devient
+  `dev.local.myosotis`.
+  **Conséquence à ne pas manquer :** la version installée refuse celle-ci,
+  puisque le moteur de mise à jour épingle l'ancien identifiant. Installation à
+  la main une fois, et autorisation Accessibilité à redonner.
+- **Une icône**, depuis le dessin fourni — retravaillée pour rester lisible à
+  32, 64 et 16 px, où le dessin est remplacé par sa silhouette.
+- **Le cœur de la roue ne recouvre plus le contour des pétales.** Il repose en
+  retrait d'une demi-largeur de canal.
+- La qualité s'écrit en pourcentage plutôt qu'en « q 95 ».
+- Un test qui mesure le presse-papier autour d'une vraie conversion : convertir
+  ne l'écrit pas.
+
+---
+
+## 0.11.1 — build 15 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.11.1) *(sous le nom Rosace)*
+
+- **La mise à jour se prépare sur le même volume que l'app.** Le staging se
+  faisait dans le dossier temporaire, presque toujours sur un autre volume : le
+  `mv` final n'y était pas un renommage mais une copie, et une copie qui perd un
+  attribut étendu casse la signature du bundle qu'on s'apprête à installer. La
+  signature est revérifiée sur la copie qui sera réellement installée.
+
+---
+
+## 0.11.0 — build 14 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.11.0) *(sous le nom Rosace)*
+
+- **Moteur de mise à jour** sur les releases GitHub. Vérification au lancement
+  puis au plus toutes les six heures, une ligne dans le menu, jamais de fenêtre
+  qui surgit. **Une version n'est installée que si `codesign` confirme qu'elle
+  porte le certificat de ce projet** — exigence écrite en dur, pour qu'une app
+  déjà remplacée ne puisse pas se porter garante de sa remplaçante.
+- **La ligne ffmpeg devient cliquable quand il manque** : elle explique ce qu'il
+  débloque, copie la commande d'installation et ouvre le Terminal. L'app ne
+  lance pas l'installation elle-même.
+- **Aperçus dans le menu Apparence** : une rosette dans la palette du thème,
+  trois tuiles pour le style d'angles.
+
+---
+
+## 0.10.2 — build 13 · non publiée
+
+Première version du dépôt : le portage macOS. Glisser un fichier, tenir une
+touche, une roue s'ouvre sous le curseur, relâcher sur une pétale.
+
+Images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF, archives,
+transcription hors ligne, un second anneau de réglages, la taille du résultat
+annoncée avant de relâcher, un cœur qui répète la dernière action, navigation au
+clavier lue comme des directions à l'écran, une étagère, des dossiers
+surveillés, et les deux langues.
+
+---
+
+## L'audit du 3 décembre 2026
+
+Revue statique du code en 0.14.3, dix constats, **aucune faille critique** :
+pas d'exécution de code à distance, pas de télémétrie, pas de keylogger. Les
+dix sont corrigés en 0.14.4.
+
+Ce que l'audit a trouvé solide : la mise à jour vérifiée par signature,
+l'interception des touches limitée à la roue ouverte, pas d'injection shell
+dans les conversions, la transcription vraiment hors ligne, aucune télémétrie.
+
+Ce qu'il demande d'accepter, et qui n'a pas changé : l'app n'est **ni notarisée
+ni signée par un Developer ID**, toute la sécurité des mises à jour repose sur
+**une seule clé privée auto-signée** sans révocation possible, et les releases
+sont construites à la main en local, sans intégration continue.
