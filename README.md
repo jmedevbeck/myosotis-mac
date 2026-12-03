@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.13.2** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.13.3** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -513,7 +513,66 @@ le rendu pour savoir.
 de Word. Le texte, les styles et les tableaux simples passent ; les objets flottants et
 les mises en page exotiques, non.
 
+## L'aperçu en bas à droite : ce n'était pas nous
+
+Un aperçu « fichier copié » apparaissait en bas à droite de l'écran à chaque
+usage de l'app. L'hypothèse de départ — une conversion qui écrit dans le
+presse-papier — était fausse, et un autotest le mesurait déjà : il compte le
+`changeCount` autour d'une vraie conversion, avec « Copier le fichier » comme
+témoin qui, lui, doit le faire bouger.
+
+Le témoin posé dehors a tranché. Deux fenêtres de 200 s, mêmes gestes :
+
+| | glissers | écritures |
+|---|---|---|
+| Myosotis quittée | faits | 0 |
+| Myosotis lancée | faits | 0 pendant les conversions |
+
+Les seules écritures attrapées étaient d'une autre nature :
+
+```
+Finder au premier plan
+types : public.file-url, NSFilenamesPboardType, public.png, public.tiff
+url   : ~/Desktop/captures écran/Capture d'écran … à 12.38.41.png
+```
+
+Capture prise à 12:38:41, écrite dans le presse-papier à 12:38:44. **Trois
+secondes de retard** : ce n'est pas `screencapture` qui écrit, c'est quelque
+chose qui surveille le dossier. Dans le binaire d'OtterIsland, un gestionnaire
+de presse-papier installé sur cette machine : `ScreenshotWatcher`,
+`screenshotAutoCopy`, `screenshotPreviewEnabled`, `ScreenshotToastController`.
+
+La corrélation était réelle mais retournée : une capture d'écran était prise à
+chaque usage de Myosotis, pour en montrer le résultat. Rien à changer dans le
+code.
+
 ## L'étagère
+
+### L'alignement, et pourquoi les lignes tombaient au fond
+
+Le panneau listait ses fichiers collés au bas d'une fenêtre vide, chaque croix
+posée juste après son nom, donc en escalier. Trois causes, trois corrections.
+
+**Les lignes au fond.** Une vue défilante pose son document depuis le bas tant
+que ce document ne dit pas le contraire. Il manquait un `isFlipped` : le
+document est maintenant une `FlippedView`, et la liste commence en haut.
+
+**La colonne de croix.** Les trois vues d'une ligne étaient dans une
+`NSStackView` horizontale, donc chacune à sa largeur naturelle, et la croix
+suivait la fin du nom. Elles sont maintenant contraintes à la main : icône
+calée à gauche, croix calée à droite, et le nom seul en priorité d'étreinte
+basse — c'est lui qui absorbe la largeur qui reste et lui seul qui se tronque,
+**par le milieu**, parce que l'extension est la dernière chose à couper.
+
+**La largeur des lignes.** Une pile verticale alignée à gauche laisse chaque
+vue à sa largeur propre : sans une contrainte de largeur sur la pile, une
+colonne de croix alignées est impossible par construction.
+
+Au passage : le pied de page (le compte et « Vider l'étagère ») est sorti de la
+zone défilante, chaque ligne a sa forme arrondie et s'éclaire au survol, la
+taille du fichier est affichée, et un double-clic révèle le fichier dans le
+Finder — l'étagère garde des chemins, pas des copies, donc « il est où
+vraiment ? » est la question qu'elle doit savoir répondre.
 
 Un glisser doit se faire d'un seul geste : la destination doit être à l'écran
 avant de commencer. Si elle est derrière une autre fenêtre, dans un autre
