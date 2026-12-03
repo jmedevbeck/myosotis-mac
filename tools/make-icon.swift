@@ -90,7 +90,44 @@ func icon(side: CGFloat, bare: Bool, ink: Bool = false) -> NSBitmapImageRep {
     let markSide = box.width * 0.76
     let rect = NSRect(x: box.midX - markSide/2, y: box.midY - markSide/2,
                       width: markSide, height: markSide)
-    (ink ? inkMark : mark).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+    // À 16 px, six pétales évidés ne tiennent pas : le trait et le vide qu'il
+    // entoure font chacun moins d'un pixel, et tout se remplit. Le dessin y
+    // est donc remplacé par sa silhouette — six pastilles et un cœur, pleins.
+    // Même fleur, lisible, plutôt que le même dessin illisible.
+    if side <= 20 {
+        (ink ? hex("#141A28") : NSColor.white).setFill()
+        let c = CGPoint(x: box.midX, y: box.midY)
+        let ring = box.width * 0.32
+        let petal = box.width * 0.125
+        for step in 0..<6 {
+            let a = CGFloat.pi / 2 + CGFloat(step) / 6 * 2 * .pi
+            NSBezierPath(ovalIn: NSRect(x: c.x + cos(a) * ring - petal,
+                                        y: c.y + sin(a) * ring - petal,
+                                        width: petal * 2, height: petal * 2)).fill()
+        }
+        let heart = box.width * 0.105
+        NSBezierPath(ovalIn: NSRect(x: c.x - heart, y: c.y - heart,
+                                    width: heart * 2, height: heart * 2)).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    // À petite taille, le trait fin du dessin tombe sous le pixel et devient
+    // une bouillie grise. On le grossit avant de le poser : le même dessin,
+    // redessiné sur un petit cercle de décalages, ce qui épaissit le trait sans
+    // en changer la forme. Rien au-dessus de 64 px, où il se tient tout seul.
+    let art = ink ? inkMark : mark
+    // Mesuré en pixels de l'icône : à 16 px, une unité est un pixel. Le but
+    // est d'ajouter une fraction de pixel au trait, pas de le noyer.
+    let fatten: CGFloat = side <= 16 ? 0.3 : (side <= 32 ? 0.45 : (side <= 64 ? 0.8 : 0))
+    if fatten > 0 {
+        for step in 0..<8 {
+            let a = CGFloat(step) / 8 * 2 * .pi
+            art.draw(in: rect.offsetBy(dx: cos(a) * fatten, dy: sin(a) * fatten),
+                     from: .zero, operation: .sourceOver, fraction: 1)
+        }
+    }
+    art.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
     NSGraphicsContext.restoreGraphicsState()
     return rep
 }
@@ -123,7 +160,7 @@ NSColor(calibratedWhite: 0.92, alpha: 1).setFill()
 NSRect(x: 0, y: 0, width: 760, height: 210).fill()
 var x: CGFloat = 20
 for pt in [16, 32, 64, 128] {
-    let r = icon(side: CGFloat(pt), bare: false)
+    let r = icon(side: CGFloat(pt), bare: false, ink: wantInk)
     let img = NSImage(size: NSSize(width: pt, height: pt)); img.addRepresentation(r)
     NSGraphicsContext.current!.imageInterpolation = .none
     img.draw(in: NSRect(x: x, y: 40, width: 128, height: 128))

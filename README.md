@@ -365,9 +365,15 @@ La teinture se fait dans un calque transparent à part. `.sourceAtop` appliqué
 sur l'icône entière repeindrait aussi le fond, qui est déjà opaque à ce
 moment-là — ce qui donne un carré plein, et rien d'autre.
 
-À 16 px le trait fin devient illisible ; c'est inhérent au dessin au trait et ce
-n'est pas corrigé. À 32 px ça passe, au-delà c'est net. L'app est un item de barre
-de menus, donc le 16 px ne sort quasiment jamais.
+À 32 et 64 px le trait est grossi d'une fraction de pixel — le même dessin,
+redessiné sur un petit cercle de décalages — sans quoi il tombe sous le pixel et
+devient une bouillie grise. Au-delà, il se tient seul.
+
+À 16 px rien de tout ça ne suffit : le trait et le vide qu'il entoure font chacun
+moins d'un pixel, et la fleur se remplit. Le dessin y est donc remplacé par sa
+silhouette, six pastilles et un cœur, pleins. Même fleur, lisible, plutôt que le
+même dessin illisible. Ce n'est pas une taille rare : c'est celle de la liste
+Accessibilité dans les Réglages Système.
 
 L'icône de la barre des menus reste le symbole système `circle.hexagongrid`, pas
 ce dessin : à 18 px le trait fin devient la même bouillie qu'à 16 px, alors que le
