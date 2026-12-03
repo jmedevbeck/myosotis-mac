@@ -14,6 +14,10 @@ GitHub.
 Dépôt : <https://github.com/jmedevbeck/myosotis-mac>
 Ce que chaque version a changé : [CHANGELOG.md](CHANGELOG.md).
 
+[![Vérifications](https://github.com/jmedevbeck/myosotis-mac/actions/workflows/ci.yml/badge.svg)](https://github.com/jmedevbeck/myosotis-mac/actions/workflows/ci.yml)
+Les vérifications tournent à chaque poussée sur une machine qui n'est pas
+la mienne. Le détail est lisible sans rien installer : cliquer la pastille.
+
 ## Installer
 
 Myosotis est signée avec un certificat **local**, pas notarisée par Apple. Il
@@ -1034,7 +1038,8 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `Resources/en.lproj`, `fr.lproj` | les seules chaînes que le système lit lui-même |
 | `tools/check-strings.sh` | clés `L("…")` des sources ↔ table de traduction |
 | `tools/make-signing-identity.sh` | le certificat qui fait survivre l'autorisation |
-| `tools/release.sh` | construit, vérifie la signature, publie la release |
+| `tools/release.sh` | construit, vérifie la signature, publie la release et son empreinte |
+| `.github/workflows/ci.yml` | les mêmes vérifications, en public, à chaque poussée |
 | `tools/motion/myosotis.html` | le film : navigateur, fenêtre d'aide, gravure |
 | `tools/make-film.swift` | grave ce film en .mp4, hors écran, sans ffmpeg |
 | `CHANGELOG.md` | ce que chaque version a changé, build par build |

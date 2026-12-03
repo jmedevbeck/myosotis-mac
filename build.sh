@@ -44,6 +44,14 @@ fi
 # session and admin passwords -- which only a person can type. The updater pins
 # the certificate's SHA-1, not its name, so the old certificate is still the
 # right one; tools/release.sh fails loudly if it ever stops matching.
+# Hardened runtime, même sans notarisation. Ce n'est pas Gatekeeper qu'on vise :
+# le drapeau active la validation des bibliothèques, donc une autre app ne peut
+# plus faire charger son code dans ce processus-ci. Pour une app qui porte
+# l'autorisation d'Accessibilité, c'est exactement la porte qu'il faut fermer.
+# L'exigence que vérifie le moteur de mise à jour porte sur l'identifiant et le
+# certificat, pas sur les drapeaux : elle est inchangée.
+HARDENED="--options runtime"
+
 IDENTITY=""
 for candidate in "Myosotis Dev" "Rosace Dev"; do
   if security find-identity -v -p codesigning 2>/dev/null | grep -q "$candidate"; then
@@ -51,10 +59,10 @@ for candidate in "Myosotis Dev" "Rosace Dev"; do
   fi
 done
 if [ -n "$IDENTITY" ]; then
-  codesign --force --sign "$IDENTITY" --identifier dev.local.myosotis "$APP"
+  codesign --force --sign "$IDENTITY" $HARDENED --identifier dev.local.myosotis "$APP"
   echo "==> signé avec « $IDENTITY » : autorisation conservée"
 else
-  codesign --force --sign - --identifier dev.local.myosotis "$APP" >/dev/null 2>&1 || true
+  codesign --force --sign - $HARDENED --identifier dev.local.myosotis "$APP" >/dev/null 2>&1 || true
   # The previous grant no longer matches this binary. Clear it, so the app asks
   # again instead of showing a ticked box that does nothing.
   tccutil reset Accessibility dev.local.myosotis >/dev/null 2>&1 || true

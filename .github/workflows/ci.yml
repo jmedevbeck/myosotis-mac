@@ -1,0 +1,67 @@
+# Les vérifications du projet, en public.
+#
+# Pourquoi : un README qui annonce « 423 vérifications, 0 échec » demande qu'on
+# le croie sur parole. Ici elles tournent sur une machine qui n'est pas la
+# mienne, à chaque poussée, et le résultat est lisible par n'importe qui sans
+# rien installer.
+#
+# Ce que ça ne fait pas : construire les releases. L'app est signée avec un
+# certificat local que ce runner n'a pas, et c'est ce certificat que le moteur
+# de mise à jour exige avant de remplacer quoi que ce soit. Une app construite
+# ici ne pourrait jamais s'installer chez personne. Les releases restent
+# coupées à la main par tools/release.sh.
+
+name: Vérifications
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verifications:
+    # Apple Silicon : le binaire est arm64 et il n'y a pas de version Intel,
+    # donc le vérifier sur un runner Intel ne prouverait rien.
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ce avec quoi on compile
+        run: |
+          swift --version
+          xcodebuild -version
+          sw_vers
+
+      - name: Construire
+        run: ./build.sh release
+
+      # Les 400 et quelques vérifications : conversions réelles sur des
+      # fixtures fabriquées sur place, géométrie de la roue au pixel, les deux
+      # langues, la mise à jour, l'étagère, et les dix constats de l'audit.
+      # Le script sort non nul au premier échec.
+      - name: Autotest
+        run: ./dist/Myosotis.app/Contents/MacOS/Myosotis --selftest
+
+      # Une clé manquante dégrade en anglais sans rien dire ; une clé en double
+      # tue l'app au démarrage sans casser la compilation.
+      - name: Chaînes traduites
+        run: ./tools/check-strings.sh
+
+      # La page d'animation est du JavaScript non compilé : rien ne la vérifie
+      # à la construction, et elle est copiée telle quelle dans le bundle.
+      - name: La page d'animation est du JavaScript valide
+        run: |
+          python3 - <<'PY' > /tmp/motion.js
+          import re, io
+          page = io.open('tools/motion/myosotis.html', encoding='utf-8').read()
+          blocks = re.findall(r'<script[^>]*>(.*?)</script>', page, re.S)
+          io.open('/dev/stdout', 'w', encoding='utf-8').write('\n'.join(blocks))
+          PY
+          node --check /tmp/motion.js
+          echo "ok"

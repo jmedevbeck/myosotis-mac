@@ -48,6 +48,57 @@ rm -f "$ZIP"
 # ditto, not zip: it is the one that keeps the bundle's signature intact.
 ditto -c -k --keepParent "$APP" "$ZIP"
 
+# De quoi vérifier soi-même, sans me croire sur parole. Les deux empreintes
+# répondent à deux questions différentes : le SHA-256 dit que le fichier
+# téléchargé est bien celui que j'ai publié, l'exigence codesign dit qu'il est
+# bien signé par ce projet. Ni l'un ni l'autre ne remplace une notarisation, et
+# c'est écrit tel quel.
+SUM=$(shasum -a 256 "$ZIP" | cut -d' ' -f1)
+BODY=$(mktemp -t myosotis-notes)
+trap 'rm -f "$BODY"' EXIT
+{
+  cat "$NOTES"
+  cat <<EOF
+
+---
+
+## Vérifier ce que vous venez de télécharger
+
+Myosotis n'est pas notarisée par Apple. Vous n'avez donc que ma parole — sauf
+si vous vérifiez vous-même, ce qui prend dix secondes.
+
+**1. Le fichier est bien celui que j'ai publié.**
+
+\`\`\`bash
+shasum -a 256 Myosotis-$VERSION.zip
+\`\`\`
+
+Doit répondre exactement :
+
+\`\`\`
+$SUM
+\`\`\`
+
+**2. L'app est bien signée par ce projet.** Une fois décompressée :
+
+\`\`\`bash
+codesign --verify --deep --strict \\
+  -R='identifier "dev.local.myosotis" and certificate leaf = H"c48bc5fcf1751ef5348f839d7ae4a643ae5a2380"' \\
+  Myosotis.app
+\`\`\`
+
+Pas de réponse = tout va bien. C'est exactement l'exigence que l'app applique à
+elle-même avant d'installer une mise à jour : une version qui ne la satisfait
+pas est jetée sans être installée.
+
+Cette empreinte est celle d'un certificat **auto-signé**, le mien, que personne
+ne peut révoquer. Elle prouve que deux fichiers viennent de la même clé, pas
+qu'on peut faire confiance à cette clé. Si ça vous gêne — c'est une position
+raisonnable — le code est ouvert et \`./build.sh\` le compile en trois minutes
+sans aucune dépendance à installer.
+EOF
+} > "$BODY"
+
 echo "==> release $TAG"
 git tag -a "$TAG" -m "Myosotis $VERSION"
 git push origin "$TAG"
@@ -56,6 +107,7 @@ git push origin "$TAG"
 # formulaire.
 gh release create "$TAG" "$ZIP" \
   --title "Myosotis $VERSION" \
-  --notes-file "$NOTES"
+  --notes-file "$BODY"
 
+echo "==> sha256 : $SUM"
 echo "==> fait : $(gh release view "$TAG" --json url -q .url)"
