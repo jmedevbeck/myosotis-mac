@@ -61,6 +61,14 @@
   body.embed #bar { width: 100%; padding: 0 14px; gap: 14px; }
   body.embed #bar button { font-size: 10.5px; letter-spacing: .07em; }
   body.embed #clock, body.embed .hint, body.embed #restart { display: none; }
+
+  /* Mode film : ce que grave `tools/make-film.swift`. Le cadre occupe
+     toute la fenêtre hors écran, et rien d'autre n'est dessiné -- le
+     fichier produit ne doit contenir que l'image, pas les commandes. */
+  body.film { padding: 0; gap: 0; background: #000; overflow: hidden; }
+  body.film #frame { width: 100vw; height: 100vh; aspect-ratio: auto;
+                     border-radius: 0; box-shadow: none; }
+  body.film #bar, body.film .hint { display: none; }
 </style>
 </head>
 <body>
@@ -199,6 +207,10 @@
   // Le fragment pour un navigateur, le drapeau pour la fenêtre de l'app.
   if (location.hash === "#embed" || window.__myosotisEmbed)
     document.body.classList.add("embed");
+  // Le troisième drapeau : la gravure du film. Posé avant tout dessin,
+  // pour que la mise en page soit la bonne dès la première image.
+  const filming = !!window.__myosotisFilm;
+  if (filming) document.body.classList.add("film");
 
   const NS = "http://www.w3.org/2000/svg";
   const $ = id => document.getElementById(id);
@@ -709,11 +721,10 @@
   let last = 0, playing = !still.matches, lastScene = -1, grainAt = 0, seed = 2;
   const marks = Array.prototype.slice.call(document.querySelectorAll("[data-go]"));
 
-  function frame(now) {
-    if (!last) last = now;
-    const dt = (now - last) / 1000; last = now;
-    if (playing) clock = (clock + dt) % total;
-
+  // Une image, à l'instant où `clock` est posée. Rien ici ne lit
+  // l'horloge de la machine : c'est ce qui permet de graver le film
+  // image par image et d'obtenir deux fois le même fichier.
+  function draw() {
     // `>=`, pas `>` : sauter à une scène pose l'horloge pile sur sa
     // borne, et avec `>` cette image-là appartenait encore à la scène
     // d'avant -- visible en pause, où elle y restait.
@@ -733,6 +744,14 @@
       lastScene = index;
     }
     scene.run(t);
+    $("clock").textContent = clock.toFixed(1).replace(".", ",") + " s";
+  }
+
+  function frame(now) {
+    if (!last) last = now;
+    const dt = (now - last) / 1000; last = now;
+    if (playing) clock = (clock + dt) % total;
+    draw();
 
     // Le grain se re-sème dix fois par seconde : assez pour vivre, pas
     // assez pour coûter cher.
@@ -741,11 +760,29 @@
       seed = (seed + 1) % 97;
       $("grainN").setAttribute("seed", seed);
     }
-
-    $("clock").textContent = clock.toFixed(1).replace(".", ",") + " s";
     requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+
+  // Le graveur. `tools/make-film.swift` appelle `seek` une fois par
+  // image, dans une WKWebView hors écran, et pousse la capture dans un
+  // AVAssetWriter. Le grain suit le temps du film et non celui de la
+  // machine, sinon deux gravures ne donneraient pas le même fichier.
+  window.__film = {
+    total: total,
+    seek: function (at) {
+      clock = ((at % total) + total) % total;
+      $("grainN").setAttribute("seed", Math.floor(at * 10) % 97);
+      draw();
+      return clock;
+    }
+  };
+
+  if (filming) {
+    playing = false;
+    window.__film.seek(0);
+  } else {
+    requestAnimationFrame(frame);
+  }
 
   $("play").addEventListener("click", function () {
     playing = !playing;

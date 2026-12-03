@@ -25,6 +25,9 @@ une pétale. Le fichier converti est écrit à côté de l'original, qui reste.
 - **⇧** les formats · **⌃** les outils (compresser, redimensionner, transcrire)
   · **⇧⌃** les actions (copier, déplacer, AirDrop, étagère)
 
+*(La vidéo ci-dessous montre les cinq gestes en 27 secondes — c'est plus clair
+que n'importe quelle description.)*
+
 Trois détails qui comptent à l'usage :
 
 - **La taille du résultat est annoncée avant de relâcher.** Chaque pétale dit ce

@@ -404,9 +404,31 @@ scène — c'est eux, le « étape par étape ». Le navigateur l'active par le
 fragment `#embed`, l'app par un `WKUserScript` injecté avant que le script de
 la page ne tourne, parce que `loadFileURL` ne garde pas de fragment.
 
-À ouvrir dans un navigateur : Le geste, convertir, les outils, l'audio, les
-actions. Prévu pour être enregistré à l'écran (⇧⌘5, « Enregistrer une
-partie ») et posté tel quel.
+À ouvrir dans un navigateur : le geste, convertir, les outils, transcrire, les
+actions.
+
+### Graver le film
+
+```bash
+swift tools/make-film.swift          # dist/Myosotis-<version>.mp4, 1920x1080, 60 i/s
+```
+
+Pas un enregistrement d'écran : celui-ci dépend de la machine. La cadence
+vacille, le curseur du système passe dans le champ, la fenêtre n'a jamais
+exactement la bonne taille, et il faut être devant. L'outil charge la page dans
+une `WKWebView` **hors écran**, lui demande une image à l'instant *t* —
+`window.__film.seek(t)`, qui ne lit aucune horloge — et pousse la capture dans
+un `AVAssetWriter`. **Deux gravures donnent le même fichier**, parce que même le
+grain est semé à partir de *t* et non de l'heure qu'il est.
+
+Pas de ffmpeg : H.264 est dans AVFoundation, que l'app utilise déjà pour
+convertir. Rien à installer.
+
+Le drapeau `window.__myosotisFilm`, injecté avant que le script de la page ne
+tourne, met la page en mode film : le cadre occupe toute la fenêtre, et les
+boutons de scène disparaissent — le fichier produit ne doit contenir que
+l'image. C'est le troisième mode de la page, après le navigateur et la fenêtre
+« Comment ça marche », et le même fichier les porte tous les trois.
 
 La roue n'y est pas redessinée à l'œil : les rayons (62 / 178), l'épaisseur du
 plomb (3 pt), les huit verres du thème « vitrail » et surtout le couloir à
@@ -1006,6 +1028,8 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `tools/check-strings.sh` | clés `L("…")` des sources ↔ table de traduction |
 | `tools/make-signing-identity.sh` | le certificat qui fait survivre l'autorisation |
 | `tools/release.sh` | construit, vérifie la signature, publie la release |
+| `tools/motion/myosotis.html` | le film : navigateur, fenêtre d'aide, gravure |
+| `tools/make-film.swift` | grave ce film en .mp4, hors écran, sans ffmpeg |
 
 ## Pas encore fait
 
