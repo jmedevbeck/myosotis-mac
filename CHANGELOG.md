@@ -7,8 +7,8 @@ Deux choses à savoir pour lire ce fichier honnêtement :
 - **Toutes les livraisons portent la date du 3 décembre 2026 dans git.** Le
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
-- **Seules quatre versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2 et
-  0.14.3. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+- **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
+  0.14.3, 0.14.4 et 0.14.5. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
@@ -16,7 +16,7 @@ mise à jour compare, pas le numéro de version.
 
 ---
 
-## Pas encore publié
+## 0.14.5 — build 26 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.14.5)
 
 ### Les pages web, rendues par WebKit
 
