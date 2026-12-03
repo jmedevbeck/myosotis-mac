@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.14.2** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.14.3** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 archives, transcription hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -421,7 +421,7 @@ comme dans l'app — on ne porte rien au milieu de l'écran, on presse une touch
 et la roue est là. Le résultat **apparaît dans le dossier**, à côté de
 l'original qui reste.
 
-Deux choses font que ça ne ressemble pas à une animation :
+Quatre choses font que ça ne ressemble pas à une animation :
 
 **La pétale allumée est déduite de la position du curseur**, par le même test
 d'angle que `WheelView.hitTest` — pas par un minutage. Le curseur sort du
@@ -430,19 +430,46 @@ suivante ; le survol traverse donc les pétales du chemin au lieu de sauter de
 l'une à l'autre. Un minutage donnait un changement sec que l'œil lit tout de
 suite comme faux.
 
-**Le curseur dérive de deux pixels**, lentement, sur deux sinusoïdes de
-fréquences différentes, et il **dépasse légèrement** sa cible avant d'y
-revenir. Une main posée n'est jamais immobile et n'arrive jamais pile. C'est la seule
-mise en scène qui dit ce que fait l'app — un convertisseur qui travaille là où
-le fichier est déjà, sans fenêtre à ouvrir.
+**Rien ne suit une courbe de Bézier.** L'ouverture de la roue, le rayon du
+moyeu et la sortie du curseur passent par `spring(t, omega, zeta)`, un ressort
+amorti intégré à la main : avec `zeta < 1` il dépasse et revient, comme tout ce
+qui a une masse. Chaque pétale a sa propre raideur (`10,5 - i × 0,25`) et part
+34 ms après la précédente, donc **aucune n'atterrit sur la même image** et la
+roue se déplie en éventail au lieu de surgir d'un bloc. La fermeture dure
+`T.close` = 0,20 s contre `T.open` = 0,64 s à l'ouverture : une interface qui
+se referme lentement se lit comme une interface lente.
+
+**Le tremblement de la main est du bruit, pas une boucle.** `hand(t, seed)`
+somme trois octaves aux fréquences incommensurables (1, 1+√2, 3√3) : la somme
+ne se répète pas à l'œil. Deux sinusoïdes, c'est ce qu'il y avait avant, et
+elles se trahissaient en une seconde. Le curseur **dépasse en plus de six pour
+cent** le centre de la pétale visée avant d'y revenir — un dépassement qui
+reste dans la tranche, puisque la visée arrondit au centre le plus proche.
+
+**Les cinq scènes n'ont pas le même tempo.** Elles tournaient toutes sur
+`open: 0,55 · reach: 1,2 · release: 3,2`, et c'est précisément ça qui sonnait
+mécanique. Maintenant chacune a ses mesures : la main est sûre sur les outils
+et les actions (2,84 à 2,92 s), elle cherche sur la transcription (3,62 s).
+
+Le curseur est **un vrai pointeur macOS**, pas un point lumineux : un halo
+blanc flottant ne ressemble à aucune souris. Le cadre porte 5 ‰ de grain
+re-semé dix fois par seconde et une vignette : une image parfaitement lisse se
+lit comme un rendu, un peu de bruit se lit comme une captation.
 
 Trois partis pris de fond, parce que ce sont les trois choses que l'app fait et
 qu'on ne devine pas : la taille du résultat est annoncée **avant** de relâcher,
 l'original **reste** (il pâlit pendant le glisser, il ne disparaît pas), et la
 transcription s'écrit en local.
 
-Côté couleur, l'habillage est **blanc et neutre** — halo du curseur, touches
-allumées, liseré de la pétale visée, libellés. Aucun beige : il tirait
+La typographie est **SF Pro**, par `-apple-system`. Pas de fonte distante : la
+page est chargée depuis le bundle, sans réseau, et un `@import` Google Fonts
+tomberait en silence sur un substitut. C'est de toute façon la bonne fonte pour
+un film sur une app macOS. Les titres ne sont plus des aphorismes (« On ne
+l'ouvre jamais. ») mais ce que la scène montre, et la barre sous le cadre est
+faite de libellés soulignés, pas de pastilles.
+
+Côté couleur, l'habillage est **blanc et neutre** — touches allumées, liseré de
+la pétale visée, libellés. Aucun beige : il tirait
 l'ensemble vers une identité qui n'est pas la sienne. Les verres de la roue,
 eux, sont les **valeurs exactes de `Theme.swift`** (les huit du vitrail, et
 `#2A5BC9` pour la pétale ouverte), pas une version éclaircie « pour l'écran ».
