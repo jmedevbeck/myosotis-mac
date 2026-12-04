@@ -1561,6 +1561,10 @@ enum SelfTest {
 
         // --- A watched folder, converting for real ------------------------
         let watched = root.appendingPathComponent("surveillé")
+        // Empty, every run. The test directory outlives a run, and a Converti/
+        // already holding last run's results made the wait below end before
+        // anything was converted -- then counted the new result as a loop.
+        try? FileManager.default.removeItem(at: watched)
         try? FileManager.default.createDirectory(at: watched,
                                                  withIntermediateDirectories: true)
         WatchedFolders.all = [WatchedFolder(path: watched.path, recipeID: recipe.id)]
@@ -1576,12 +1580,17 @@ enum SelfTest {
         try? FileManager.default.copyItem(at: image, to: dropped)
 
         let converted = watched.appendingPathComponent(convertedFolderName)
+        // Results only: an image being written is a hidden temporary first.
+        func results() -> [URL] {
+            ((try? FileManager.default.contentsOfDirectory(
+                at: converted, includingPropertiesForKeys: nil,
+                options: .skipsHiddenFiles)) ?? [])
+        }
         var produced: [URL] = []
         for _ in 0..<60 {
             try? await Task.sleep(nanoseconds: 500_000_000)
-            produced = (try? FileManager.default.contentsOfDirectory(
-                at: converted, includingPropertiesForKeys: nil)) ?? []
-            if !produced.isEmpty { break }
+            produced = results()
+            if !produced.isEmpty, WatchedFolders.isHandled(dropped) { break }
         }
         check("un fichier déposé est converti", !produced.isEmpty)
         if let output = produced.first {
@@ -1598,8 +1607,7 @@ enum SelfTest {
         // The whole point of Converti/: the output must not be converted again.
         let before = produced.count
         try? await Task.sleep(nanoseconds: 2_500_000_000)
-        let after = ((try? FileManager.default.contentsOfDirectory(
-            at: converted, includingPropertiesForKeys: nil)) ?? []).count
+        let after = results().count
         check("le résultat n'est pas reconverti en boucle", after == before)
 
         await MainActor.run { service.stop() }
