@@ -163,6 +163,7 @@ enum SelfTest {
         say("")
         say("=== MISE À JOUR ===")
         updateChecks()
+        await MainActor.run { notesScrollChecks() }
 
         say("")
         say("=== LES DEUX LANGUES ===")
@@ -1048,6 +1049,61 @@ enum SelfTest {
     /// version is newer, and what GitHub's answer actually says. The download
     /// and the signature gate are not exercised here -- they need a real
     /// release, and a test that fakes one would be testing the fake.
+    /// The update dialog's notes must scroll all the way down. The text view
+    /// once kept its first frame, and the scroll stopped at 260 points.
+    @MainActor
+    private static func notesScrollChecks() {
+        let paragraph = "### Une section\n- une ligne de liste assez longue pour revenir à la ligne une fois\n"
+        let notes = (0..<3).map { index in
+            Updater.Note(version: "0.14.\(6 - index)",
+                         text: String(repeating: paragraph, count: 12) + "Fin \(index).")
+        }
+        let scroll = UpdateController.notesView(notes)
+        guard let document = scroll.documentView else {
+            check("notes : une vue de texte dans la zone défilante", false); return
+        }
+        // TextKit 2 lays the text out when it is shown, so it is shown: in a
+        // window off screen, as the dialog would show it.
+        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 440, height: 280),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(scroll)
+        window.orderFrontRegardless()
+        if let view = document as? NSTextView, let layout = view.textLayoutManager {
+            layout.ensureLayout(for: layout.documentRange)
+            view.sizeToFit()
+        }
+        window.displayIfNeeded()
+        defer { window.orderOut(nil) }
+        let visible = scroll.contentSize.height
+        check(String(format: "notes : la vue grandit avec le texte (%.0f pt pour %.0f visibles)",
+                     document.frame.height, visible),
+              document.frame.height > visible * 3)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: document.frame.height - visible))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        check("notes : on descend jusqu'à la dernière ligne",
+              abs(scroll.contentView.bounds.maxY - document.frame.height) < 1)
+        UpdateController.scrollToTop(scroll)
+        check("notes : ouvertes en haut", scroll.contentView.bounds.origin.y == 0)
+        check("notes : pas de curseur qui ferait défiler la vue",
+              (document as? NSTextView)?.isSelectable == false)
+
+        // The 80-column CHANGELOG reads as sentences, without its marks.
+        let plain = UpdateController.plain("""
+            ### Les **pages** web
+
+            Un `.html` devient un genre
+            à part, avec [ses pétales](https://x).
+
+            - **PDF** — paginé par la
+              machinerie d'impression.
+            - PNG
+            """)
+        check("notes : texte brut, phrases recollées, marques ôtées",
+              plain == "Les pages web\n\nUn .html devient un genre à part, avec ses pétales.\n\n"
+                + "•  PDF — paginé par la machinerie d'impression.\n•  PNG")
+    }
+
     private static func updateChecks() {
         check("0.11.0 est plus récent que 0.10.2", Updater.isNewer("0.11.0", than: "0.10.2"))
         check("l'inverse est faux", !Updater.isNewer("0.10.2", than: "0.11.0"))
