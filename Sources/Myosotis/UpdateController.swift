@@ -71,6 +71,28 @@ final class UpdateController {
         }
         Task { @MainActor in
             let notes = await Updater.notes(for: release)
+            // Not from inside this task: a task on the main actor runs as a
+            // block on the main queue, and a modal loop started there keeps
+            // that queue shut until the dialog closes. Whatever AppKit queued
+            // behind it -- the text layout among others -- waited, and the
+            // notes scrolled in jerks. From the run loop instead.
+            RunLoop.main.perform(inModes: [.default]) {
+                self.ask(release, notes: notes)
+            }
+        }
+    }
+
+    static func present(_ alert: NSAlert, notes box: NSScrollView?) -> NSApplication.ModalResponse {
+        // A menu bar app is never the active one on its own. Without this
+        // the dialog opened in a window that was not key.
+        NSApp.activate(ignoringOtherApps: true)
+        // The alert lays itself out on the way in. Back to the top after that.
+        alert.layout()
+        box.map(scrollToTop)
+        return alert.runModal()
+    }
+
+    private func ask(_ release: Updater.Release, notes: [Updater.Note]) {
             let alert = NSAlert()
             alert.messageText = L("Install version %@?", release.version)
             alert.informativeText = L("Myosotis will download it, replace itself and reopen. It takes a few seconds.")
@@ -81,17 +103,8 @@ final class UpdateController {
             }
             alert.addButton(withTitle: L("Install"))
             alert.addButton(withTitle: L("Later"))
-            // A menu bar app is never the active one on its own. Without this
-            // the dialog opened in a window that was not key: the notes
-            // scrolled in fits and starts, if at all.
-            NSApp.activate(ignoringOtherApps: true)
-            // The alert lays itself out on the way in, which moved the notes
-            // to the middle. Back to the top, after that layout.
-            alert.layout()
-            box.map(Self.scrollToTop)
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-            self.install(release)
-        }
+            guard Self.present(alert, notes: box) == .alertFirstButtonReturn else { return }
+            install(release)
     }
 
     // MARK: - What's new
@@ -105,10 +118,26 @@ final class UpdateController {
             L("Version %@", note.version) + "\n" + plain(note.text)
         }.joined(separator: "\n\n")
 
-        let scroll = NSTextView.scrollableTextView()
-        scroll.frame = NSRect(x: 0, y: 0, width: 420, height: 260)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: 260))
+        scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        let view = scroll.documentView as! NSTextView
+        let size = scroll.contentSize
+        // TextKit 1, laid out whole once. TextKit 2 lays out only what is on
+        // screen and the rest while scrolling, which is a saving for a book
+        // and a stutter for a page of notes.
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.frame = NSRect(origin: .zero, size: size)
+        view.minSize = NSSize(width: 0, height: size.height)
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                              height: CGFloat.greatestFiniteMagnitude)
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = [.width]
+        view.textContainer?.containerSize = NSSize(width: size.width,
+                                                   height: CGFloat.greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = true
+        view.layoutManager?.allowsNonContiguousLayout = false
+        scroll.documentView = view
         view.isEditable = false
         // Not selectable: a text view keeps its caret in sight when its window
         // becomes key, and that alone was enough to move the notes.
@@ -118,6 +147,9 @@ final class UpdateController {
         view.drawsBackground = false
         view.textContainerInset = NSSize(width: 6, height: 6)
         view.string = text
+        if let container = view.textContainer {
+            view.layoutManager?.ensureLayout(for: container)
+        }
         view.sizeToFit()
         scrollToTop(scroll)
         return scroll

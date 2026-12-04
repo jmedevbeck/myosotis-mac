@@ -1062,17 +1062,14 @@ enum SelfTest {
         guard let document = scroll.documentView else {
             check("notes : une vue de texte dans la zone défilante", false); return
         }
-        // TextKit 2 lays the text out when it is shown, so it is shown: in a
-        // window off screen, as the dialog would show it.
+        // Shown in a window off screen, as the dialog would show it.
         let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 440, height: 280),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView?.addSubview(scroll)
         window.orderFrontRegardless()
-        if let view = document as? NSTextView, let layout = view.textLayoutManager {
-            layout.ensureLayout(for: layout.documentRange)
-            view.sizeToFit()
-        }
+        check("notes : TextKit 1, mis en page d'un coup",
+              (document as? NSTextView)?.textLayoutManager == nil)
         window.displayIfNeeded()
         defer { window.orderOut(nil) }
         let visible = scroll.contentSize.height
