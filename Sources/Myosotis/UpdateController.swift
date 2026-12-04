@@ -71,94 +71,122 @@ final class UpdateController {
         }
         Task { @MainActor in
             let notes = await Updater.notes(for: release)
+            // Not from inside this task: a task on the main actor runs as a
+            // block on the main queue, and a modal loop started there keeps
+            // that queue shut until the dialog closes. Whatever AppKit queued
+            // behind it -- the text layout among others -- waited, and the
+            // notes scrolled in jerks. From the run loop instead.
+            RunLoop.main.perform(inModes: [.default]) {
+                self.ask(release, notes: notes)
+            }
+        }
+    }
+
+    static func present(_ alert: NSAlert, notes box: NSScrollView?) -> NSApplication.ModalResponse {
+        // A menu bar app is never the active one on its own. Without this
+        // the dialog opened in a window that was not key.
+        NSApp.activate(ignoringOtherApps: true)
+        // The alert lays itself out on the way in. Back to the top after that.
+        alert.layout()
+        box.map(scrollToTop)
+        return alert.runModal()
+    }
+
+    private func ask(_ release: Updater.Release, notes: [Updater.Note]) {
             let alert = NSAlert()
             alert.messageText = L("Install version %@?", release.version)
             alert.informativeText = L("Myosotis will download it, replace itself and reopen. It takes a few seconds.")
+            var box: NSScrollView?
             if !notes.isEmpty {
-                alert.accessoryView = Self.notesView(notes)
+                box = Self.notesView(notes)
+                alert.accessoryView = box
             }
             alert.addButton(withTitle: L("Install"))
             alert.addButton(withTitle: L("Later"))
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-            self.install(release)
-        }
+            guard Self.present(alert, notes: box) == .alertFirstButtonReturn else { return }
+            install(release)
     }
 
     // MARK: - What's new
 
     /// Every version between the installed one and the update, newest first,
-    /// in a scrolling box: three skipped versions can be a long read.
-    private static func notesView(_ notes: [Updater.Note]) -> NSView {
-        let text = NSMutableAttributedString()
-        for (index, note) in notes.enumerated() {
-            if index > 0 { text.append(NSAttributedString(string: "\n\n")) }
-            text.append(NSAttributedString(string: L("Version %@", note.version) + "\n",
-                                           attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold),
-                                                        .foregroundColor: NSColor.labelColor]))
-            text.append(render(note.text))
-        }
-
-        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 260))
-        view.isEditable = false
-        view.isSelectable = true
-        view.drawsBackground = false
-        view.textContainerInset = NSSize(width: 6, height: 6)
-        view.textStorage?.setAttributedString(text)
-        view.isVerticallyResizable = true
-        view.autoresizingMask = [.width]
-        view.textContainer?.widthTracksTextView = true
+    /// as plain text in a scrolling box. Deliberately plain: the Markdown
+    /// rendering it replaced cost a page of code, opened half-way down the
+    /// notes and scrolled in fits and starts.
+    static func notesView(_ notes: [Updater.Note]) -> NSScrollView {
+        let text = notes.map { note in
+            L("Version %@", note.version) + "\n" + plain(note.text)
+        }.joined(separator: "\n\n")
 
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: 260))
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
+        let size = scroll.contentSize
+        // TextKit 1, laid out whole once. TextKit 2 lays out only what is on
+        // screen and the rest while scrolling, which is a saving for a book
+        // and a stutter for a page of notes.
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.frame = NSRect(origin: .zero, size: size)
+        view.minSize = NSSize(width: 0, height: size.height)
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                              height: CGFloat.greatestFiniteMagnitude)
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = [.width]
+        view.textContainer?.containerSize = NSSize(width: size.width,
+                                                   height: CGFloat.greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = true
+        view.layoutManager?.allowsNonContiguousLayout = false
         scroll.documentView = view
+        view.isEditable = false
+        // Not selectable: a text view keeps its caret in sight when its window
+        // becomes key, and that alone was enough to move the notes.
+        view.isSelectable = false
+        view.font = .systemFont(ofSize: 12)
+        view.textColor = .labelColor
+        view.drawsBackground = false
+        view.textContainerInset = NSSize(width: 6, height: 6)
+        view.string = text
+        if let container = view.textContainer {
+            view.layoutManager?.ensureLayout(for: container)
+        }
+        view.sizeToFit()
+        scrollToTop(scroll)
         return scroll
     }
 
-    /// The little Markdown CHANGELOG.md uses: "###" headings, "-" bullets,
-    /// and inline bold, italics, code and links.
-    private static func render(_ markdown: String) -> NSAttributedString {
-        let body = NSFont.systemFont(ofSize: 12)
-        let out = NSMutableAttributedString()
-        for (index, raw) in markdown.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            if index > 0 { out.append(NSAttributedString(string: "\n")) }
-            var line = String(raw)
-            var font = body
-            if line.hasPrefix("### ") {
-                line.removeFirst(4)
-                font = .systemFont(ofSize: 12, weight: .semibold)
-            } else if line.hasPrefix("- ") {
-                line = "•  " + line.dropFirst(2)
+    static func scrollToTop(_ scroll: NSScrollView) {
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    /// CHANGELOG.md as text to read: the 80-column line ends joined back into
+    /// sentences, the Markdown marks taken off, bullets kept as bullets.
+    static func plain(_ markdown: String) -> String {
+        var lines: [String] = []
+        for raw in markdown.components(separatedBy: "\n") {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("```") { continue }
+            let starts = line.isEmpty || line.hasPrefix("#") || line.hasPrefix("- ")
+                || line.hasPrefix("|")
+                || line.range(of: #"^[0-9]+\. "#, options: .regularExpression) != nil
+            while line.hasPrefix("#") { line.removeFirst() }
+            line = line.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("- ") { line = "•  " + line.dropFirst(2) }
+            for mark in ["**", "`"] { line = line.replacingOccurrences(of: mark, with: "") }
+            // [texte](lien) → texte
+            line = line.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1",
+                                             options: .regularExpression)
+            if !starts, let last = lines.last, !last.isEmpty {
+                lines[lines.count - 1] = last + " " + line
+            } else {
+                lines.append(line)
             }
-            let options = AttributedString.MarkdownParsingOptions(
-                interpretedSyntax: .inlineOnlyPreservingWhitespace)
-            let parsed = (try? NSMutableAttributedString(
-                AttributedString(markdown: line, options: options)))
-                ?? NSMutableAttributedString(string: line)
-            let range = NSRange(location: 0, length: parsed.length)
-            parsed.addAttribute(.foregroundColor, value: NSColor.labelColor, range: range)
-            // Keep the parser's bold and italics, at the size chosen here.
-            parsed.enumerateAttribute(.font, in: range) { value, sub, _ in
-                let traits = (value as? NSFont)?.fontDescriptor.symbolicTraits ?? []
-                let descriptor = font.fontDescriptor.withSymbolicTraits(traits)
-                parsed.addAttribute(.font, value: NSFont(descriptor: descriptor, size: font.pointSize) ?? font,
-                                    range: sub)
-            }
-            parsed.enumerateAttribute(.inlinePresentationIntent, in: range) { value, sub, _ in
-                guard let raw = value as? UInt,
-                      InlinePresentationIntent(rawValue: raw).contains(.stronglyEmphasized) ||
-                      InlinePresentationIntent(rawValue: raw).contains(.emphasized) else { return }
-                var traits: NSFontDescriptor.SymbolicTraits = []
-                let intent = InlinePresentationIntent(rawValue: raw)
-                if intent.contains(.stronglyEmphasized) { traits.insert(.bold) }
-                if intent.contains(.emphasized) { traits.insert(.italic) }
-                let descriptor = font.fontDescriptor.withSymbolicTraits(traits)
-                parsed.addAttribute(.font, value: NSFont(descriptor: descriptor, size: font.pointSize) ?? font,
-                                    range: sub)
-            }
-            out.append(parsed)
         }
-        return out
+        // No run of blank lines longer than one.
+        return lines.joined(separator: "\n")
+            .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func checkNowAndReport() {

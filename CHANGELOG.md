@@ -8,11 +8,32 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5 et 0.14.6. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6 et 0.14.7. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.14.7 — build 28 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.14.7)
+
+### Le journal de mise à jour se lit enfin
+
+La boîte « Installer la version … ? » montrait le journal des versions, mais
+mal :
+
+- **Elle s'ouvrait au milieu du texte**, pas en haut.
+- **Le défilement saccadait.** Le dialogue était lancé d'une façon qui gelait
+  une partie de l'app tant qu'il restait ouvert.
+- **Les phrases étaient coupées** en plein milieu, aux retours à la ligne du
+  fichier.
+
+C'est maintenant une simple zone de texte : ouverte en haut, phrases entières,
+défilement fluide. Testé à la main sur la vraie fenêtre.
+
+Ce correctif se voit à la mise à jour **suivante** : c'est l'app déjà
+installée qui affiche cette boîte.
 
 ---
 
