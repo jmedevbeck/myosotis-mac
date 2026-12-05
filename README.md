@@ -87,6 +87,36 @@ open dist/Myosotis.app
 
 L'app vit dans la barre des menus (pas d'icône dans le Dock).
 
+### Et quand elle est fermée, on la relance comment ?
+
+C'est la question que pose forcément une app sans icône dans le Dock et absente
+de ⌘Tab : quand elle est quittée, il n'y a plus rien à cliquer.
+
+- **⌘espace → « Myosotis » → ⏎.** `LSUIElement` retire l'icône du Dock, pas de
+  Spotlight ni du Launchpad : l'app y est, avec son icône, dès qu'elle est dans
+  `/Applications`.
+- **Ou jamais.** Le menu a une case **« Ouvrir au démarrage »**. Un outil de
+  barre de menus, on ne devrait pas avoir à le lancer : il est là au réveil du
+  Mac, ou il n'est pas là.
+
+Ce réglage passe par `SMAppService` (macOS 13+), et il n'est **pas** gardé dans
+`UserDefaults` : on le redemande au système chaque fois que le menu s'ouvre.
+Parce que n'importe qui peut décocher Myosotis dans Réglages Système → Général →
+Ouverture, app fermée, et une case qui se souviendrait de sa propre réponse
+mentirait à partir de là.
+
+Il a **trois** états, parce que macOS en a trois : coché, décoché, et un tiret
+quand macOS a enregistré l'app et attend l'autorisation. Dans ce dernier cas,
+cliquer ouvre le panneau où on peut la donner — c'est la seule chose utile à
+faire. Une case qui retomberait à « décoché » après un clic réussi ferait croire
+à un bug qui n'existe pas.
+
+Un dernier piège, dit à l'avance parce qu'il ne se voit pas : `SMAppService`
+retient l'app **par son chemin**. Myosotis construite dans `dist/` sur un volume
+externe s'enregistre très bien, puis ne s'ouvre pas au démarrage — à cet instant
+le volume n'est pas monté. Cocher la case hors de `/Applications` le dit tout de
+suite.
+
 Au premier lancement, macOS demande l'accès **Accessibilité**. Sans lui, pas de
 roue : c'est ce qui permet d'écouter la souris et les touches à l'échelle de la
 session. Réglages système → Confidentialité et sécurité → Accessibilité → cocher
@@ -1149,6 +1179,7 @@ Codecs vérifiés à la main : `avc1`, `hvc1`, `apcn`, `ap4h`, `apcs`, `aac`, `l
 | `Sources/Myosotis/ImageJobs.swift` | ImageIO |
 | `Sources/Myosotis/AVJobs.swift` | AVFoundation / VideoToolbox / CoreAudio |
 | `Sources/Myosotis/PDFJobs.swift` | CoreGraphics, PDFKit, système de texte d'AppKit |
+| `Sources/Myosotis/LoginItem.swift` | « Ouvrir au démarrage », et les trois états de macOS |
 | `Sources/Myosotis/WebJobs.swift` | pages web et SVG rendus par WebKit, hors écran et hors ligne |
 | `Sources/Myosotis/IconJobs.swift` | `.icns` par iconutil, `.ico` par ImageIO |
 | `Sources/Myosotis/GIFJobs.swift` | GIF animé par ImageIO, depuis vidéo / séquence / images |

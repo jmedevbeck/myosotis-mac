@@ -9,6 +9,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private static let log = Logger(subsystem: "dev.local.myosotis", category: "permission")
 
     private var statusItem: NSStatusItem!
+    private var loginItem: NSMenuItem?
     private var autoOpenItem: NSMenuItem?
     private var dragMovesItem: NSMenuItem?
     private var updateItem: NSMenuItem?
@@ -87,6 +88,15 @@ final class AppController: NSObject, NSApplicationDelegate {
         menu.addItem(buildAppearanceItem())
         menu.addItem(buildOriginalsItem())
         menu.addItem(buildLanguageItem())
+
+        let login = NSMenuItem(title: L("Open at login"),
+                               action: #selector(toggleLoginItem),
+                               keyEquivalent: "")
+        login.target = self
+        loginItem = login
+        menu.addItem(login)
+        refreshLoginItem()
+
         menu.addItem(.separator())
 
         let shelfEntry = NSMenuItem(title: L("Shelf"), action: #selector(toggleShelf),
@@ -323,6 +333,31 @@ final class AppController: NSObject, NSApplicationDelegate {
     @objc private func showHelp() { help.show() }
 
     @objc private func toggleShelf() { shelf.toggle() }
+
+    /// Une case à trois états, parce que macOS en a trois.
+    ///
+    /// Coché, décoché, et « enregistré, j'attends que tu l'autorises ». Ce
+    /// dernier prend le tiret (`.mixed`) : il dit exactement ce qui se passe,
+    /// là où un décoché ferait croire que le clic n'a pas marché.
+    private func refreshLoginItem() {
+        loginItem?.state = LoginItem.isOn ? .on
+            : (LoginItem.waitsForApproval ? .mixed : .off)
+    }
+
+    @objc private func toggleLoginItem() {
+        // S'il attend une autorisation, re-cliquer n'y changerait rien : la
+        // seule chose utile est d'emmener l'utilisateur là où il peut la
+        // donner.
+        if LoginItem.waitsForApproval {
+            LoginItem.openSystemSettings()
+            toast.show(L("Tick Myosotis in the list macOS just opened"), sticky: true)
+            return
+        }
+        if let problem = LoginItem.set(!LoginItem.isOn) {
+            toast.show(problem, sticky: true)
+        }
+        refreshLoginItem()
+    }
 
     @objc private func toggleShelfAutoOpen() {
         ShelfStore.autoOpen.toggle()
@@ -612,5 +647,8 @@ extension AppController: NSMenuDelegate {
         // « Check for updates… » however long a release had been waiting.
         updates.checkIfStale()
         updateItem?.title = updates.menuTitle
+        // Celle-ci surtout : Réglages Système peut l'éteindre sans nous le
+        // dire, donc on la redemande au système à chaque ouverture du menu.
+        refreshLoginItem()
     }
 }
