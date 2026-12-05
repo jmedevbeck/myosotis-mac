@@ -182,7 +182,13 @@ enum SelfTest {
         await loginChecks()
 
         say("")
-        say("=== DESSINS VECTORIELS (SVG) ===")
+        // L'échelle de l'écran est dite à voix haute parce qu'elle a déjà
+        // menti : les captures WebKit sortaient à la taille demandée
+        // multipliée par elle, la CI tournait en 1x et ne voyait rien, et un
+        // Mac Retina rendait tout en double. Un bilan vert ne veut rien dire
+        // si on ne sait pas sur quelle échelle il a tourné.
+        let factor = NSScreen.main?.backingScaleFactor ?? 0
+        say("=== DESSINS VECTORIELS (SVG) — écran \(factor)x ===")
         await vectorChecks(in: directory.appendingPathComponent("vectoriel"))
 
         say("")
@@ -661,6 +667,12 @@ enum SelfTest {
                                               scale: 1, to: jpg)
         check("le SVG sort aussi en JPG", madeJpg != nil)
         check("et le JPG est bien un JPG", imageType(jpg) == "public.jpeg")
+        check("le JPG demandé à 200 px fait 200 px", pixelWidth(jpg) == 200)
+        // Ce que devient la transparence quand le format n'en a pas. Le README
+        // annonce « fond blanc » : si ce n'est pas blanc, c'est le README qui
+        // a tort, et il faut le savoir plutôt que de le répéter.
+        check("et sa moitié vide est blanche, comme annoncé",
+              near(pixel(jpg, x: 150, y: 50), r: 255, g: 255, b: 255, slack: 6))
 
         // --- Le PDF, qui doit rester vectoriel ---------------------------------
         let pdf = root.appendingPathComponent("dessin.pdf")

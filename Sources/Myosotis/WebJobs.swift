@@ -333,7 +333,7 @@ enum WebJobs {
             page.web.takeSnapshot(with: shot) { image, _ in go.resume(returning: image) }
         }
         guard let image else { return nil }
-        return write(image, type: type, to: target)
+        return write(image, pixels: points, type: type, to: target)
     }
 
     /// How big the drawing says it is: its own width and height when it has
@@ -372,17 +372,54 @@ enum WebJobs {
             page.web.takeSnapshot(with: shot) { image, _ in go.resume(returning: image) }
         }
         guard let image else { return nil }
-        return write(image, type: type, to: target)
+        return write(image, pixels: width * 2, type: type, to: target)
     }
 
-    private static func write(_ image: NSImage, type: ImageType, to target: URL) -> URL? {
+    /// Écrit la capture à **exactement** la taille demandée.
+    ///
+    /// `WKSnapshotConfiguration.snapshotWidth` est en points, pas en pixels.
+    /// L'image qui revient est donc multipliée par l'échelle de l'écran sur
+    /// lequel la fenêtre hors écran se trouve. Mesuré : `snapshotWidth = 100`
+    /// rend une image de 200 x 100 sur un écran 2x, et de 100 x 50 sur un 1x.
+    ///
+    /// Un convertisseur dont la sortie dépend du Mac qui le fait tourner n'en
+    /// est pas un. Et surtout, c'est un mensonge : la pétale annonce « 1024 px »
+    /// et rendait 2048 px sur un Retina. La CI, en 1x, n'en voyait rien.
+    ///
+    /// `tools/make-film.swift` redessine déjà ses captures dans un tampon à la
+    /// taille exacte, pour cette raison précise et avec le commentaire qui le
+    /// dit. C'est le même geste, là où il manquait.
+    private static func write(_ image: NSImage, pixels: Int,
+                              type: ImageType, to target: URL) -> URL? {
         var proposed = NSRect(origin: .zero, size: image.size)
-        guard let cg = image.cgImage(forProposedRect: &proposed, context: nil, hints: nil),
-              let destination = CGImageDestinationCreateWithURL(
+        guard var cg = image.cgImage(forProposedRect: &proposed, context: nil, hints: nil)
+        else { return nil }
+        if cg.width != pixels, let exact = redraw(cg, width: pixels) { cg = exact }
+        guard let destination = CGImageDestinationCreateWithURL(
                 target as CFURL, type.identifier as CFString, 1, nil) else { return nil }
         let options: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9]
         CGImageDestinationAddImage(destination, cg, options as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return target
+    }
+
+    /// Remet une image à une largeur exacte, en gardant sa forme et son alpha.
+    ///
+    /// On descend presque toujours (une capture 2x vers la taille demandée),
+    /// donc il n'y a aucun détail inventé : l'échantillonnage a plus de pixels
+    /// que la sortie. `premultipliedLast` parce que la transparence est la
+    /// raison d'être de la moitié des SVG.
+    private static func redraw(_ source: CGImage, width: Int) -> CGImage? {
+        guard source.width > 0, source.height > 0, width > 0 else { return nil }
+        let height = max(1, Int((Double(width) * Double(source.height)
+                                 / Double(source.width)).rounded()))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
     }
 }

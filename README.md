@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.14.7** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.14.8** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 CSV et JSON, archives, transcription et lecture à voix haute hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -774,6 +774,29 @@ un seul. `MediaKind.of` le reconnaît maintenant avant le test d'image.
 | Retina 3× · Taille d'origine 1× | |
 
 Les trois tailles d'un même dessin ne s'écrasent pas : le nom porte la largeur.
+
+### La taille annoncée est la taille obtenue
+
+`WKSnapshotConfiguration.snapshotWidth` est en **points**, pas en pixels.
+L'image qui revient est donc multipliée par l'échelle de l'écran sur lequel la
+fenêtre hors écran se trouve. Mesuré : `snapshotWidth = 100` rend 200 × 100
+pixels sur un écran 2×, et 100 × 50 sur un 1×.
+
+Résultat, pendant deux versions : « 1024 px » rendait **2048 px** sur un Mac
+Retina. La pétale annonçait une taille qu'elle ne tenait pas, et la sortie
+dépendait de la machine. La CI ne voyait rien, parce que son runner est en 1× —
+les tests passaient là et échouaient sur un Mac normal.
+
+La capture est maintenant redessinée dans un tampon à la taille exacte. On
+descend presque toujours (une capture 2× vers la taille demandée), donc aucun
+détail n'est inventé : l'échantillonnage a plus de pixels que la sortie.
+
+`tools/make-film.swift` documentait déjà ce piège exact, avec le commentaire qui
+le dit, et le contournait. `WebJobs` ne le faisait pas. La leçon était écrite
+dans le dépôt et elle n'avait pas servi.
+
+Depuis, l'autotest **annonce l'échelle de l'écran** dans son en-tête. Un bilan
+vert ne veut rien dire si on ne sait pas sur quelle échelle il a tourné.
 
 17 vérifications. Les dimensions exactes à chaque échelle, la proportion gardée
 quand on impose une largeur, un pixel bleu échantillonné là où le dessin est
