@@ -266,6 +266,10 @@ enum Loc {
         "Empty.\n\nDrag files here, or use\nthe « Shelf » petal (⇧⌃).":
             "Vide.\n\nGlisse des fichiers ici, ou utilise\nla pétale « Étagère » (⇧⌃).",
         "Open the shelf on drop": "Ouvrir l'étagère au dépôt",
+        "Open at login": "Ouvrir au démarrage",
+        "macOS is waiting for your approval": "macOS attend ton autorisation",
+        "Tick Myosotis in the list macOS just opened": "Coche Myosotis dans la liste que macOS vient d'ouvrir",
+        "Move Myosotis to Applications, or it won't be found at login": "Mets Myosotis dans Applications, sinon elle ne sera pas trouvée au démarrage",
         "Empty the shelf": "Vider l'étagère",
         "Remove from the shelf": "Retirer de l'étagère",
         "On the shelf · %d file(s)": "Sur l'étagère · %d fichier(s)",

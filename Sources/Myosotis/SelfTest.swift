@@ -178,6 +178,10 @@ enum SelfTest {
         await webChecks(in: directory.appendingPathComponent("web"))
 
         say("")
+        say("=== OUVERTURE AU DÉMARRAGE ===")
+        await loginChecks()
+
+        say("")
         say("=== DESSINS VECTORIELS (SVG) ===")
         await vectorChecks(in: directory.appendingPathComponent("vectoriel"))
 
@@ -559,6 +563,40 @@ enum SelfTest {
         check("une capture ne consomme jamais la page",
               PetalAction.webImage(type: .png, width: 800).replacesSource == false)
         check("mais le PDF, si", PetalAction.webPDF(paper: .a4).replacesSource)
+    }
+
+    /// « Ouvrir au démarrage ».
+    ///
+    /// Rien ici n'enregistre quoi que ce soit : le premier test est justement
+    /// que l'autotest ne pose pas un élément d'ouverture sur la machine de
+    /// celui qui le lance.
+    @MainActor private static func loginChecks() {
+        let before = LoginItem.status
+        let said = LoginItem.set(true)
+        check("l'autotest n'enregistre aucun élément d'ouverture",
+              LoginItem.status == before)
+        check("et il n'a rien à dire à ce sujet", said == nil)
+
+        // Là où un élément d'ouverture peut compter trouver l'app.
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        check("dans /Applications, c'est bon",
+              LoginItem.isInstalled(URL(fileURLWithPath: "/Applications/Myosotis.app")))
+        check("dans les Applications de l'utilisateur aussi",
+              LoginItem.isInstalled(
+                URL(fileURLWithPath: home + "/Applications/Myosotis.app")))
+        check("construite dans dist/, non",
+              !LoginItem.isInstalled(
+                URL(fileURLWithPath: "/Volumes/DEV/Dev/Rosace/dist/Myosotis.app")))
+        check("dans les téléchargements, non",
+              !LoginItem.isInstalled(
+                URL(fileURLWithPath: home + "/Downloads/Myosotis.app")))
+        // Le piège du préfixe : un dossier qui commence par le même mot n'est
+        // pas le bon dossier.
+        check("et /ApplicationsOld n'est pas /Applications",
+              !LoginItem.isInstalled(
+                URL(fileURLWithPath: "/ApplicationsOld/Myosotis.app")))
+        check("le dossier lui-même n'est pas une app installée",
+              !LoginItem.isInstalled(URL(fileURLWithPath: "/Applications")))
     }
 
     /// SVG, which ImageIO cannot read at all.
