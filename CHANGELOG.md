@@ -16,6 +16,71 @@ mise à jour compare, pas le numéro de version.
 
 ---
 
+## 0.14.8 — build 29 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.14.8)
+
+### Les images sortaient en double sur un écran Retina
+
+Depuis 0.14.5, convertir une page web ou un SVG en image donnait **le double de
+la taille demandée** sur un Mac Retina. « 1024 px » rendait 2048 px. La pétale
+annonçait une taille qu'elle ne tenait pas, et le résultat dépendait de l'écran
+de la machine qui convertissait.
+
+La cause : `snapshotWidth`, dans WebKit, est en **points**, pas en pixels.
+L'image qui revient est donc multipliée par l'échelle de l'écran. Mesuré avec
+une sonde : `snapshotWidth = 100` rend 200 × 100 pixels sur un écran 2×, et
+100 × 50 sur un 1×.
+
+La capture est maintenant redessinée à la taille exacte. On descend presque
+toujours — une capture 2× vers la taille demandée — donc aucun détail n'est
+inventé : l'échantillonnage a plus de pixels que la sortie.
+
+**Pourquoi ça a tenu trois versions.** Le runner de la CI est en 1×. Les neuf
+vérifications concernées passaient là et échouaient sur un Mac normal. C'est le
+même piège que l'encodeur AVIF absent du runner : un test qui ne tourne que
+dans un seul environnement ne mesure que cet environnement. L'autotest annonce
+désormais **l'échelle de l'écran** dans son en-tête, parce qu'un bilan vert ne
+veut rien dire sans elle.
+
+Et `tools/make-film.swift` contournait déjà exactement ce piège, commentaire
+compris, depuis le début. La leçon était écrite dans le dépôt et n'avait pas
+servi deux fichiers plus loin.
+
+### Ouvrir au démarrage
+
+Myosotis n'a pas d'icône dans le Dock et n'est pas dans ⌘Tab : quittée, il n'y
+avait plus rien à cliquer. Le menu a maintenant une case **« Ouvrir au
+démarrage »**. Un outil de barre de menus ne devrait pas avoir à être lancé.
+
+Trois choses qui ne vont pas de soi :
+
+- **L'état n'est pas gardé par l'app.** Il est redemandé à macOS chaque fois
+  que le menu s'ouvre. N'importe qui peut décocher Myosotis dans Réglages
+  Système → Général → Ouverture, app fermée ; une case qui se souviendrait de
+  sa propre réponse mentirait à partir de là.
+- **Trois états, pas deux.** Coché, décoché, et un tiret quand macOS a
+  enregistré l'app et attend votre autorisation. Dans ce cas, cliquer ouvre le
+  panneau où elle se donne.
+- **L'app doit être dans `/Applications`.** macOS retient l'élément
+  d'ouverture par son chemin : une app sur un disque externe s'enregistre très
+  bien puis ne s'ouvre pas au démarrage, le disque n'étant pas monté à cet
+  instant. L'app le dit maintenant au lieu de rater en silence.
+
+Et pour la relancer à la main, quand elle est fermée : **⌘espace → « Myosotis »
+→ ⏎**. L'absence d'icône dans le Dock ne la retire ni de Spotlight ni du
+Launchpad.
+
+### Vérifications
+
+10 de plus. 8 pour l'ouverture au démarrage, dont la première est que
+l'autotest **n'enregistre aucun élément d'ouverture** sur la machine de celui
+qui le lance. 2 pour le JPG : la taille demandée est tenue, et sa moitié
+transparente est bien blanche — le README l'annonçait sans que rien ne le
+vérifie.
+
+**576 ok, 0 échec, 109 ignoré**, sur un écran 2×. C'était 557 ok et 9 échecs.
+
+---
+
 ## 0.14.7 — build 28 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.14.7)
 
 ### Le journal de mise à jour se lit enfin
