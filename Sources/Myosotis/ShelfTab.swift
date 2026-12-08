@@ -20,7 +20,7 @@ final class ShelfTabController {
         var size: NSSize {
             switch self {
             case .empty:    return NSSize(width: 8, height: 56)
-            case .resting:  return NSSize(width: 26, height: 66)
+            case .resting:  return NSSize(width: 26, height: 68)
             case .hovered:  return NSSize(width: 30, height: 74)
             case .dragging: return NSSize(width: 44, height: 150)
             case .targeted: return NSSize(width: 54, height: 176)
@@ -243,6 +243,66 @@ final class ShelfTabController {
 
 // MARK: - The tab
 
+/// The look of DevIsland's « Obsidian Glass », so the shelf and the island
+/// read as the same family: one dark glass, an aqua accent, a lit rim.
+enum Island {
+    static func hex(_ value: UInt32, _ alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
+                green: CGFloat((value >> 8) & 0xFF) / 255,
+                blue: CGFloat(value & 0xFF) / 255, alpha: alpha)
+    }
+    /// The glass tint, #101113, translucent so the desktop still lives through.
+    static let background = hex(0x101113, 0.74)
+    /// Aqua, DevIsland's brand colour, and its deeper cyan for gradients.
+    static let accent = hex(0x5EEAD4)
+    static let accentDeep = hex(0x3BCAE8)
+    /// Ink on the aqua: near black.
+    static let onAccent = NSColor.black.withAlphaComponent(0.85)
+    static let text = hex(0xF4F5F7)
+    static let textSecondary = hex(0x989DA6)
+    static let elevated = hex(0x292C32, 0.9)
+    static let chipFill = NSColor.white.withAlphaComponent(0.11)
+    static let chipStroke = NSColor.white.withAlphaComponent(0.16)
+
+    /// Everything here is dark glass whatever the system theme, as on the
+    /// island: label colours then come out white on their own.
+    static let appearance = NSAppearance(named: .darkAqua)
+
+    static func glass() -> NSVisualEffectView {
+        let glass = NSVisualEffectView()
+        glass.material = .hudWindow
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        glass.appearance = appearance
+        return glass
+    }
+
+    /// The tint over the glass, or the aqua when lit, then the rim: a light
+    /// edge, brighter at the top, the « drop of water » of the island.
+    static func paint(_ path: NSBezierPath, in bounds: NSRect, lit: Bool = false,
+                      strong: Bool = false) {
+        if lit {
+            NSGradient(starting: accent.withAlphaComponent(strong ? 1 : 0.92),
+                       ending: accentDeep.withAlphaComponent(strong ? 1 : 0.92))?
+                .draw(in: path, angle: -90)
+        } else {
+            background.setFill()
+            path.fill()
+        }
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        NSGradient(starting: NSColor.white.withAlphaComponent(lit ? 0.25 : 0.07),
+                   ending: NSColor.white.withAlphaComponent(0))?
+            .draw(in: NSRect(x: bounds.minX, y: bounds.maxY - min(60, bounds.height * 0.5),
+                             width: bounds.width, height: min(60, bounds.height * 0.5)),
+                  angle: -90)
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.white.withAlphaComponent(lit ? 0.4 : 0.16).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+    }
+}
+
 /// The shape the tab and the drawer share: a rounded rectangle with its
 /// screen side squared off, as if slid in from behind the edge.
 enum EdgeShape {
@@ -278,7 +338,7 @@ final class ShelfTabView: NSView {
     var onTarget: ((Bool) -> Void)?
     var onDrop: (([URL]) -> Void)?
 
-    private let glass = NSVisualEffectView()
+    private let glass = Island.glass()
     private let tint = TintView()
     private let icon = NSImageView()
     private let count = NSTextField(labelWithString: "")
@@ -289,9 +349,7 @@ final class ShelfTabView: NSView {
         super.init(frame: frame)
         wantsLayer = true
 
-        glass.material = .popover
-        glass.blendingMode = .behindWindow
-        glass.state = .active
+        appearance = Island.appearance
         glass.autoresizingMask = [.width, .height]
         glass.frame = bounds
         addSubview(glass)
@@ -334,8 +392,8 @@ final class ShelfTabView: NSView {
         let symbol = big ? "tray.and.arrow.down.fill" : "tray.full.fill"
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: L("Shelf"))?
             .withSymbolConfiguration(.init(pointSize: big ? 17 : 11, weight: .semibold))
-        icon.contentTintColor = big ? .white : .secondaryLabelColor
-        count.textColor = big ? .white : .labelColor
+        icon.contentTintColor = big ? Island.onAccent : Island.textSecondary
+        count.textColor = big ? Island.onAccent : Island.text
         count.font = .monospacedDigitSystemFont(ofSize: big ? 14 : 12, weight: .bold)
         count.stringValue = number == 0 ? "" : (number > 99 ? "99+" : "\(number)")
 
@@ -361,7 +419,7 @@ final class ShelfTabView: NSView {
 
     /// The sliver an empty shelf leaves is too thin for the full rounding.
     static func radius(for mode: ShelfTabController.Mode) -> CGFloat {
-        mode == .empty ? 4 : 10
+        mode == .empty ? 4 : 12
     }
 
     /// A flash of the accent colour: the file is in.
@@ -422,17 +480,7 @@ private final class TintView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let path = EdgeShape.path(in: bounds.insetBy(dx: 0.5, dy: 0.5), side: side,
                                      radius: radius)
-        let lit = self.lit || flash
-        if lit {
-            let accent = NSColor.controlAccentColor
-            let gradient = NSGradient(starting: accent.withAlphaComponent(strong ? 0.95 : 0.8),
-                                      ending: accent.blended(withFraction: 0.25, of: .black)?
-                                        .withAlphaComponent(strong ? 0.95 : 0.8) ?? accent)
-            gradient?.draw(in: path, angle: -90)
-        }
-        NSColor.white.withAlphaComponent(lit ? 0.35 : 0.18).setStroke()
-        path.lineWidth = 1
-        path.stroke()
+        Island.paint(path, in: bounds, lit: lit || flash, strong: strong)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -443,15 +491,16 @@ private final class TintView: NSView {
 /// What a shake brings up: a target right under the cursor, so the file does
 /// not have to travel to the edge.
 ///
-/// Drawn to stand off whatever is behind it: a deep shadow of its own, and
-/// the accent ring around the card, outside it, not inside.
+/// A bubble of the island's dark glass, drawn to stand off whatever is
+/// behind it: a deep shadow of its own, and the aqua ring around it, outside,
+/// not inside.
 @MainActor
 final class ShelfDropZone {
 
     static let log = Logger(subsystem: "dev.local.myosotis", category: "shelf")
 
     /// The card, and the margin around it that holds the ring and the shadow.
-    static let card = NSSize(width: 210, height: 136)
+    static let card = NSSize(width: 128, height: 128)
     static let margin: CGFloat = 34
 
     var onShelved: (() -> Void)?
@@ -479,8 +528,9 @@ final class ShelfDropZone {
                                  min(frame.origin.y, area.maxY - size.height + Self.margin))
         }
         Self.log.notice("zone: shown")
-        // Comes in a size smaller and grows into place.
-        panel.setFrame(frame.insetBy(dx: 16, dy: 12), display: false)
+        // Rises a few points into place. Not grown from smaller: the round
+        // glass mask is drawn for one size.
+        panel.setFrame(frame.offsetBy(dx: 0, dy: -10), display: false)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -528,7 +578,8 @@ final class ShelfDropZone {
 
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
-        let created = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 280, height: 200),
+        let side = Self.card.width + Self.margin * 2
+        let created = NSPanel(contentRect: NSRect(x: 0, y: 0, width: side, height: side),
                               styleMask: [.borderless, .nonactivatingPanel],
                               backing: .buffered, defer: false)
         created.isFloatingPanel = true
@@ -543,6 +594,7 @@ final class ShelfDropZone {
         created.hidesOnDeactivate = false
         created.isReleasedWhenClosed = false
         created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        created.appearance = Island.appearance
 
         let zone = DropZoneView(frame: created.contentLayoutRect)
         zone.autoresizingMask = [.width, .height]
@@ -575,7 +627,7 @@ private final class DropZoneView: NSView {
 
     private let decor = ZoneDecor()
     private let card = NSView()
-    private let glass = NSVisualEffectView()
+    private let glass = Island.glass()
     private let icon = NSImageView()
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
@@ -592,19 +644,20 @@ private final class DropZoneView: NSView {
         card.autoresizingMask = [.width, .height]
         addSubview(card)
 
-        glass.material = .popover
-        glass.blendingMode = .behindWindow
-        glass.state = .active
-        glass.maskImage = Self.roundMask(radius: ZoneDecor.radius)
+        glass.maskImage = Self.circleMask(diameter: ShelfDropZone.card.width)
         glass.autoresizingMask = [.width, .height]
         glass.frame = card.bounds
         card.addSubview(glass)
+        let skin = BubbleSkin(frame: card.bounds)
+        skin.autoresizingMask = [.width, .height]
+        card.addSubview(skin)
 
         icon.imageScaling = .scaleProportionallyDown
-        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.textColor = Island.text
         title.alignment = .center
-        detail.font = .systemFont(ofSize: 11)
-        detail.textColor = .secondaryLabelColor
+        detail.font = .systemFont(ofSize: 10, weight: .medium)
+        detail.textColor = Island.textSecondary
         detail.alignment = .center
         for view in [icon, title, detail] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -612,10 +665,10 @@ private final class DropZoneView: NSView {
         }
         NSLayoutConstraint.activate([
             icon.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            icon.topAnchor.constraint(equalTo: card.topAnchor, constant: 22),
-            icon.widthAnchor.constraint(equalToConstant: 34),
-            icon.heightAnchor.constraint(equalToConstant: 34),
-            title.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 8),
+            icon.topAnchor.constraint(equalTo: card.topAnchor, constant: 26),
+            icon.widthAnchor.constraint(equalToConstant: 30),
+            icon.heightAnchor.constraint(equalToConstant: 30),
+            title.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 6),
             title.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 8),
             title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -8),
             detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 3),
@@ -627,8 +680,9 @@ private final class DropZoneView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The whole card is one target: no label or icon inside it gets to be
-    /// the view under the cursor instead.
+    /// The whole bubble is one target: no label or icon inside it gets to be
+    /// the view under the cursor instead. The margin around it counts too --
+    /// a file let go just beside the ring was meant for it.
     override func hitTest(_ point: NSPoint) -> NSView? {
         frame.contains(point) ? self : nil
     }
@@ -642,25 +696,18 @@ private final class DropZoneView: NSView {
         case .shelved:  symbol = "checkmark.circle.fill"
         }
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 28, weight: .medium))
-        icon.contentTintColor = .controlAccentColor
-        title.stringValue = state == .shelved ? L("Shelved") : L("Drop to shelve")
-        if state == .shelved && already {
-            detail.stringValue = L("Already on the shelf · %d in all", count)
-        } else {
-            detail.stringValue = count == 0 ? "" : L("On the shelf · %d file(s)", count)
-        }
+            .withSymbolConfiguration(.init(pointSize: 24, weight: .semibold))
+        icon.contentTintColor = Island.accent
+        title.stringValue = state == .shelved ? (already ? L("Already there") : L("Shelved"))
+                                               : L("Shelve")
+        detail.stringValue = count == 0 ? "" : L("%d on the shelf", count)
     }
 
-    static func roundMask(radius r: CGFloat) -> NSImage {
-        let image = NSImage(size: NSSize(width: r * 2 + 1, height: r * 2 + 1),
-                            flipped: false) { rect in
-            NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
+    static func circleMask(diameter d: CGFloat) -> NSImage {
+        NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
+            NSBezierPath(ovalIn: rect).fill()
             return true
         }
-        image.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
-        image.resizingMode = .stretch
-        return image
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -689,47 +736,51 @@ private final class DropZoneView: NSView {
     }
 }
 
-/// Behind and around the card: a deep soft shadow that lifts it off the
-/// desktop, and the accent ring drawn outside its edge.
+/// Behind and around the bubble: a deep soft shadow that lifts it off the
+/// desktop, the island's tint and rim on the glass, and the aqua ring drawn
+/// outside its edge.
 private final class ZoneDecor: NSView {
-    static let radius: CGFloat = 18
     var state: DropZoneView.State = .waiting { didSet { needsDisplay = true } }
 
     override func draw(_ dirtyRect: NSRect) {
         let m = ShelfDropZone.margin
-        let card = bounds.insetBy(dx: m, dy: m)
-        let cardPath = NSBezierPath(roundedRect: card, xRadius: Self.radius, yRadius: Self.radius)
+        let bubble = bounds.insetBy(dx: m, dy: m)
+        let bubblePath = NSBezierPath(ovalIn: bubble)
 
         // L'ombre : portée vers le bas, large et franche.
         NSGraphicsContext.saveGraphicsState()
         let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.45)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.5)
         shadow.shadowBlurRadius = 24
         shadow.shadowOffset = NSSize(width: 0, height: -8)
         shadow.set()
-        NSColor.windowBackgroundColor.setFill()
-        cardPath.fill()
+        NSColor.black.setFill()
+        bubblePath.fill()
         NSGraphicsContext.restoreGraphicsState()
 
-        // L'anneau, dehors : un écart de 4 pt entre la carte et lui.
-        let gap: CGFloat = state == .waiting ? 4 : 5
-        let ringRect = card.insetBy(dx: -gap, dy: -gap)
-        let ring = NSBezierPath(roundedRect: ringRect, xRadius: Self.radius + gap,
-                                yRadius: Self.radius + gap)
-        let accent = NSColor.controlAccentColor
+        // L'anneau, dehors : un écart entre la bulle et lui.
+        let gap: CGFloat = state == .waiting ? 5 : 6
+        let ringRect = bubble.insetBy(dx: -gap, dy: -gap)
         if state != .waiting {
             // Un halo derrière l'anneau quand le fichier est dessus.
-            let halo = NSBezierPath(roundedRect: ringRect.insetBy(dx: -3, dy: -3),
-                                    xRadius: Self.radius + gap + 3,
-                                    yRadius: Self.radius + gap + 3)
-            halo.lineWidth = 6
-            accent.withAlphaComponent(0.3).setStroke()
+            let halo = NSBezierPath(ovalIn: ringRect.insetBy(dx: -3, dy: -3))
+            halo.lineWidth = 7
+            Island.accent.withAlphaComponent(0.3).setStroke()
             halo.stroke()
         }
+        let ring = NSBezierPath(ovalIn: ringRect)
         ring.lineWidth = state == .waiting ? 2.5 : 3.5
-        accent.setStroke()
+        Island.accent.setStroke()
         ring.stroke()
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The island's tint and rim, over the bubble's glass.
+private final class BubbleSkin: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        Island.paint(NSBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5)), in: bounds)
+    }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

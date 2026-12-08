@@ -2590,6 +2590,12 @@ enum SelfTest {
             check("un anneau d'air autour du cœur", alpha(90, 59.5) < 0.05)
             check("couloir vide près de la pointe",
                   alpha(boundary, Double(m.outer) - 8) < 0.05)
+            // L'ombre tombe dehors, sous la rosace : juste sous la pétale du
+            // bas il y a quelque chose, quand les couloirs, eux, restent vides.
+            let shadow = alpha(270, Double(m.outer) + 8)
+            check("une ombre sous la rosace (\(Int(shadow * 100)) %)", shadow > 0.08)
+            check("mais pas au-dessus, où elle ne porte pas",
+                  alpha(90, Double(m.outer) + 24) < shadow)
         } else {
             check("rendu hors écran disponible", false)
         }

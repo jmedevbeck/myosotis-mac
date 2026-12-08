@@ -270,6 +270,8 @@ final class WheelView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard !petals.isEmpty else { return }
 
+        drawShadow()
+
         for (i, petal) in petals.enumerated() {
             let progress = petalProgress(i)
             guard progress > 0.001 else { continue }
@@ -278,6 +280,88 @@ final class WheelView: NSView {
 
         drawOptionRing()
         drawHub()
+    }
+
+    /// Une seule ombre pour toute la rosace, portée vers le bas : elle la
+    /// détache du fichier et de la fenêtre qu'elle recouvre.
+    ///
+    /// Elle ne doit tomber que DEHORS. Les couloirs entre les pétales et
+    /// l'anneau d'air autour du cœur restent vides -- c'est ce qui fait la
+    /// rosace. Donc : la silhouette, couloirs bouchés par un trait épais,
+    /// projette son ombre dans un calque, puis la même silhouette y est
+    /// effacée. Il ne reste que l'ombre qui dépasse.
+    private func drawShadow() {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        var shapes: [NSBezierPath] = []
+        var opened: CGFloat = 0
+        for index in petals.indices {
+            let progress = petalProgress(index)
+            guard progress > 0.001 else { continue }
+            shapes.append(petalPath(index, progress: progress))
+            opened = max(opened, progress)
+        }
+        if let expanded, optionBloom > 0.001 {
+            shapes += optionPaths(of: expanded)
+        }
+        let radius = heartRadius * hubProgress
+        if radius > 1 {
+            shapes.append(NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius,
+                                                      width: radius * 2, height: radius * 2)))
+        }
+        guard !shapes.isEmpty else { return }
+
+        let seal = channelInset * 2 + 4
+        func silhouette() {
+            for shape in shapes {
+                shape.fill()
+                shape.lineWidth = seal
+                shape.stroke()
+            }
+        }
+
+        context.saveGState()
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 0, height: -7), blur: 20,
+                          color: NSColor.black.withAlphaComponent(0.45 * opened).cgColor)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        NSColor.black.setFill()
+        NSColor.black.setStroke()
+        silhouette()
+        context.endTransparencyLayer()
+        context.restoreGState()
+
+        context.setBlendMode(.clear)
+        silhouette()
+
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
+    private func petalPath(_ index: Int, progress: CGFloat) -> NSBezierPath {
+        let outer = innerRadius + (outerRadius - innerRadius) * progress
+        let half = (step / 2) * (0.55 + 0.45 * progress)
+        let twist = (1 - progress) * 0.12
+        return sectorPath(mid: midAngle(index) - twist, half: half,
+                          inner: innerRadius, outer: outer,
+                          corner: corners.petalCorner)
+    }
+
+    private func optionPaths(of expanded: Int) -> [NSBezierPath] {
+        let options = expandedOptions
+        guard !options.isEmpty else { return [] }
+        let mid = midAngle(expanded)
+        let start = mid - step / 2
+        let slice = step / CGFloat(options.count)
+        let depth = (optionOuter - optionInner) * (0.55 + 0.45 * optionBloom)
+        return options.indices.map { i in
+            let high = start + CGFloat(options.count - i) * slice
+            let low = start + CGFloat(options.count - i - 1) * slice
+            return sectorPath(mid: (low + high) / 2, half: slice / 2,
+                              inner: optionInner, outer: optionInner + depth,
+                              corner: corners.tileCorner)
+        }
     }
 
     private func drawPetal(_ petal: Petal, at index: Int, progress: CGFloat) {

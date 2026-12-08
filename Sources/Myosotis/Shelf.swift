@@ -129,6 +129,8 @@ enum ShelfStore {
 final class ShelfController: NSObject {
 
     static let width: CGFloat = 300
+    /// DevIsland's open-panel radius.
+    static let radius: CGFloat = 24
 
     private var panel: NSPanel?
     private var stack: NSStackView?
@@ -136,6 +138,7 @@ final class ShelfController: NSObject {
     private var badge: NSTextField?
     private var totalLabel: NSTextField?
     private var clearButton: NSButton?
+    private var dragAll: DragAllView?
     private var glass: NSVisualEffectView?
     private var outline: EdgeOutline?
     private var side: ShelfStore.Side = .right
@@ -294,7 +297,7 @@ final class ShelfController: NSObject {
     private func reshape(for side: ShelfStore.Side) {
         guard side != self.side || glass?.maskImage == nil else { return }
         self.side = side
-        glass?.maskImage = EdgeShape.mask(side: side, radius: 14)
+        glass?.maskImage = EdgeShape.mask(side: side, radius: Self.radius)
         outline?.side = side
     }
 
@@ -312,20 +315,18 @@ final class ShelfController: NSObject {
         created.hidesOnDeactivate = false
         created.isReleasedWhenClosed = false
         created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        created.appearance = Island.appearance
 
         let drop = ShelfDropView()
         drop.onDrop = { urls in ShelfStore.add(urls) }
 
-        let glass = NSVisualEffectView()
-        glass.material = .popover
-        glass.blendingMode = .behindWindow
-        glass.state = .active
-        glass.maskImage = EdgeShape.mask(side: side, radius: 14)
+        let glass = Island.glass()
+        glass.maskImage = EdgeShape.mask(side: side, radius: Self.radius)
         glass.translatesAutoresizingMaskIntoConstraints = false
         self.glass = glass
 
         let outline = EdgeOutline()
-        outline.radius = 14
+        outline.radius = Self.radius
         outline.side = side
         outline.translatesAutoresizingMaskIntoConstraints = false
         self.outline = outline
@@ -334,20 +335,21 @@ final class ShelfController: NSObject {
         let icon = NSImageView(image: NSImage(systemSymbolName: "tray.full.fill",
                                               accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
-        icon.contentTintColor = .secondaryLabelColor
+        icon.contentTintColor = Island.textSecondary
         icon.translatesAutoresizingMaskIntoConstraints = false
 
         let title = NSTextField(labelWithString: L("Shelf"))
-        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        title.textColor = Island.text
         title.translatesAutoresizingMaskIntoConstraints = false
         titleLabel = title
 
         let badge = NSTextField(labelWithString: "")
         badge.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-        badge.textColor = .controlAccentColor
+        badge.textColor = Island.onAccent
         badge.alignment = .center
         badge.wantsLayer = true
-        badge.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+        badge.layer?.backgroundColor = Island.accent.cgColor
         badge.layer?.cornerRadius = 9
         badge.translatesAutoresizingMaskIntoConstraints = false
         self.badge = badge
@@ -356,7 +358,7 @@ final class ShelfController: NSObject {
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L("Cancel"))
         close.symbolConfiguration = .init(pointSize: 10, weight: .bold)
         close.isBordered = false
-        close.contentTintColor = .tertiaryLabelColor
+        close.contentTintColor = Island.textSecondary
         close.translatesAutoresizingMaskIntoConstraints = false
 
         let topRule = NSBox()
@@ -387,8 +389,8 @@ final class ShelfController: NSObject {
 
         // Le pied de page reste dehors : il ne défile pas avec les fichiers.
         let total = NSTextField(labelWithString: "")
-        total.font = .systemFont(ofSize: 11)
-        total.textColor = .tertiaryLabelColor
+        total.font = .systemFont(ofSize: 10, weight: .medium)
+        total.textColor = Island.textSecondary
         total.translatesAutoresizingMaskIntoConstraints = false
         totalLabel = total
 
@@ -398,13 +400,19 @@ final class ShelfController: NSObject {
         clear.translatesAutoresizingMaskIntoConstraints = false
         clearButton = clear
 
+        let dragAll = DragAllView()
+        dragAll.translatesAutoresizingMaskIntoConstraints = false
+        self.dragAll = dragAll
+
         let bottomRule = NSBox()
         bottomRule.boxType = .separator
         bottomRule.translatesAutoresizingMaskIntoConstraints = false
 
         drop.addSubview(glass)
-        for view in [icon, title, badge, close, topRule, scroll, bottomRule, total, clear,
-                     outline] as [NSView] {
+        // Le liseré et la teinte vont sous le contenu, sur le verre.
+        drop.addSubview(outline)
+        for view in [icon, title, badge, total, close, topRule, scroll, bottomRule, dragAll,
+                     clear] as [NSView] {
             drop.addSubview(view)
         }
 
@@ -430,6 +438,8 @@ final class ShelfController: NSObject {
             badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 24),
             close.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -14 - edgeInset),
             close.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
+            total.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -10),
+            total.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
 
             topRule.topAnchor.constraint(equalTo: drop.topAnchor, constant: 43),
             topRule.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 10),
@@ -444,10 +454,10 @@ final class ShelfController: NSObject {
             bottomRule.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -10),
             bottomRule.bottomAnchor.constraint(equalTo: drop.bottomAnchor, constant: -40),
 
-            total.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 14 + edgeInset),
-            total.centerYAnchor.constraint(equalTo: drop.bottomAnchor, constant: -20),
+            dragAll.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 12 + edgeInset),
+            dragAll.centerYAnchor.constraint(equalTo: drop.bottomAnchor, constant: -20),
             clear.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -14 - edgeInset),
-            clear.centerYAnchor.constraint(equalTo: total.centerYAnchor),
+            clear.centerYAnchor.constraint(equalTo: dragAll.centerYAnchor),
 
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
@@ -464,14 +474,13 @@ final class ShelfController: NSObject {
         return created
     }
 
-    /// « Vider » as a link in the accent colour, not a push button: it is the
-    /// one action of the footer, and a button there would weigh more than the
-    /// files.
+    /// « Vider » as a quiet link, not a push button: emptying is the action
+    /// to take least often, and on the island only what is alive gets aqua.
     private static func styleClear(_ button: NSButton) {
         button.attributedTitle = NSAttributedString(
             string: L("Empty the shelf"),
-            attributes: [.foregroundColor: NSColor.controlAccentColor,
-                         .font: NSFont.systemFont(ofSize: 11.5, weight: .medium)])
+            attributes: [.foregroundColor: Island.textSecondary,
+                         .font: NSFont.systemFont(ofSize: 11, weight: .medium)])
     }
 
     private func refresh() {
@@ -485,6 +494,7 @@ final class ShelfController: NSObject {
             ? ""
             : (SizeEstimator.sourceSize(urls) ?? L("On the shelf · %d file(s)", urls.count))
         clearButton?.isHidden = urls.isEmpty
+        dragAll?.isHidden = urls.isEmpty
 
         guard !urls.isEmpty else {
             let empty = NSTextField(labelWithString:
@@ -519,20 +529,105 @@ final class ShelfController: NSObject {
     }
 }
 
-/// The hairline around the drawer's glass, rounded where the glass is.
+/// The island's tint and lit rim over the drawer's glass, rounded where the
+/// glass is.
 final class EdgeOutline: NSView {
     var side: ShelfStore.Side = .right { didSet { needsDisplay = true } }
     var radius: CGFloat = 14 { didSet { needsDisplay = true } }
 
     override func draw(_ dirtyRect: NSRect) {
-        let path = EdgeShape.path(in: bounds.insetBy(dx: 0.5, dy: 0.5), side: side,
-                                  radius: radius)
-        NSColor.labelColor.withAlphaComponent(0.12).setStroke()
+        Island.paint(EdgeShape.path(in: bounds.insetBy(dx: 0.5, dy: 0.5), side: side,
+                                    radius: radius), in: bounds)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// « Tout glisser » : a chip that is a drag source for every file on the
+/// shelf at once, to drop them all in one folder or one mail.
+private final class DragAllView: NSView, NSDraggingSource {
+
+    private let label = NSTextField(labelWithString: "")
+    private let icon = NSImageView()
+    private var hot = false { didSet { needsDisplay = true } }
+    private var carried: [URL] = []
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        toolTip = L("Drag every file out at once")
+        icon.image = NSImage(systemSymbolName: "square.stack.3d.up.fill",
+                             accessibilityDescription: nil)
+        icon.symbolConfiguration = .init(pointSize: 11, weight: .semibold)
+        icon.contentTintColor = Island.accent
+        label.stringValue = L("Drag all")
+        label.font = .systemFont(ofSize: 11, weight: .semibold)
+        label.textColor = Island.accent
+        for view in [icon, label] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 24),
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+        ])
+        addTrackingArea(NSTrackingArea(rect: .zero,
+                                       options: [.mouseEnteredAndExited, .activeAlways,
+                                                 .inVisibleRect],
+                                       owner: self))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+                                xRadius: bounds.height / 2, yRadius: bounds.height / 2)
+        (hot ? Island.elevated : Island.chipFill).setFill()
+        path.fill()
+        Island.chipStroke.setStroke()
         path.lineWidth = 1
         path.stroke()
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        frame.contains(point) ? self : nil
+    }
+
+    override func mouseEntered(with event: NSEvent) { hot = true }
+    override func mouseExited(with event: NSEvent) { hot = false }
+
+    override func mouseDown(with event: NSEvent) {
+        carried = ShelfStore.urls
+        guard !carried.isEmpty else { return }
+        // Les icônes en pile, légèrement décalées : on voit qu'on en porte
+        // plusieurs.
+        let items = carried.enumerated().map { index, url -> NSDraggingItem in
+            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let offset = CGFloat(min(index, 4)) * 4
+            item.setDraggingFrame(NSRect(x: offset, y: -offset, width: 32, height: 32),
+                                  contents: NSWorkspace.shared.icon(forFile: url.path))
+            return item
+        }
+        let session = beginDraggingSession(with: items, event: event, source: self)
+        session.draggingFormation = .pile
+    }
+
+    func draggingSession(_ session: NSDraggingSession,
+                         sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        ShelfStore.dragOperation
+    }
+
+    /// Moved out: they leave the shelf together, as one row would alone.
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint,
+                         operation: NSDragOperation) {
+        defer { carried = [] }
+        guard operation.contains(.move) else { return }
+        for url in carried where !FileManager.default.fileExists(atPath: url.path) {
+            ShelfStore.remove(url)
+        }
+    }
 }
 
 // MARK: - Views
