@@ -2574,28 +2574,54 @@ enum SelfTest {
                 return colour?.alphaComponent ?? 0
             }
 
+            func colour(_ degrees: Double, _ radius: Double) -> NSColor? {
+                let p = at(degrees, radius)
+                return bitmap.colorAt(x: Int(p.x.rounded()), y: Int((size - p.y).rounded()))?
+                    .usingColorSpace(.deviceRGB)
+            }
+            func brightness(_ degrees: Double, _ radius: Double) -> CGFloat {
+                guard let c = colour(degrees, radius) else { return 0 }
+                return max(c.redComponent, c.greenComponent, c.blueComponent)
+            }
+            /// Le halo a le droit d'y être, la peinture d'une pétale non :
+            /// transparent, ou noir.
+            func onlyShadow(_ degrees: Double, _ radius: Double) -> Bool {
+                alpha(degrees, radius) < 0.05 || brightness(degrees, radius) < 0.2
+            }
+
             check("le pétale est bien peint", alpha(90, onPetal) > 0.5)
             check("le moyeu est bien peint", alpha(0, 10) > 0.5)
             check("rien au-delà de la roue", alpha(90, Double(m.optionOuter) + 40) < 0.05)
-            // The channel runs along the boundary between two petals. Empty at
-            // both ends means it really is a channel and not a wedge.
-            //
+            // The channel runs along the boundary between two petals. No petal
+            // paint at either end means it really is a channel and not a
+            // wedge. The halo falls in it, on purpose: only that.
             let boundary = 90 - stepDegrees / 2
-            check("couloir vide près du moyeu",
-                  alpha(boundary, Double(m.inner) + 8) < 0.05)
+            check("couloir sans peinture près du moyeu",
+                  onlyShadow(boundary, Double(m.inner) + 8))
             // The heart is a plain circle again, set back by half a channel.
             // The ring of air it leaves is what keeps the petals' own inner
             // outline visible, so it is checked on the drawing, at a radius
             // between the heart's edge and the petals'.
-            check("un anneau d'air autour du cœur", alpha(90, 59.5) < 0.05)
-            check("couloir vide près de la pointe",
-                  alpha(boundary, Double(m.outer) - 8) < 0.05)
-            // L'ombre tombe dehors, sous la rosace : juste sous la pétale du
-            // bas il y a quelque chose, quand les couloirs, eux, restent vides.
-            let shadow = alpha(270, Double(m.outer) + 8)
-            check("une ombre sous la rosace (\(Int(shadow * 100)) %)", shadow > 0.08)
-            check("mais pas au-dessus, où elle ne porte pas",
-                  alpha(90, Double(m.outer) + 24) < shadow)
+            check("un anneau sans peinture autour du cœur", onlyShadow(90, 59.5))
+            check("couloir sans peinture près de la pointe",
+                  onlyShadow(boundary, Double(m.outer) - 8))
+
+            // Le halo : sans décalage, donc autant dessus que dessous, et
+            // prononcé.
+            // Mesuré au droit de deux pétales opposées, à 12 pt du bord.
+            let opposite = 90 + stepDegrees * Double(view.petals.count / 2)
+            let below = alpha(opposite, Double(m.outer) + 12)
+            let above = alpha(90, Double(m.outer) + 12)
+            check("un halo prononcé autour de la rosace (\(Int(above * 100)) %)", above > 0.12)
+            check("sans décalage : autant d'un côté que de l'autre",
+                  abs(below - above) < 0.05)
+            // Et l'ombre du cœur déborde sur le pied des pétales : près du
+            // cœur, une pétale est plus sombre qu'en son milieu.
+            let foot = brightness(90, Double(m.inner) + 6)
+            let middle = brightness(90, onPetal)
+            check("l'ombre du cœur déborde sur les pétales "
+                  + "(\(Int(foot * 100)) % contre \(Int(middle * 100)) %)",
+                  foot < middle - 0.05)
         } else {
             check("rendu hors écran disponible", false)
         }
