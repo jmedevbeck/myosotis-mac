@@ -105,12 +105,7 @@ final class ShelfTabController {
         view?.configure(side: side, mode: mode, count: count)
         view?.toolTip = count == 0 ? L("Shelf") : L("Shelf — %d file(s)", count)
 
-        let area = screen.visibleFrame
-        let size = mode.size
-        let frame = NSRect(
-            x: side == .left ? area.minX : area.maxX - size.width,
-            y: area.midY - size.height / 2,
-            width: size.width, height: size.height)
+        guard let frame = frame(for: mode) else { return }
 
         if !panel.isVisible {
             panel.setFrame(frame, display: false)
@@ -118,12 +113,22 @@ final class ShelfTabController {
         } else if animated, panel.frame != frame {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.2
-                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1.1)
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
                 panel.animator().setFrame(frame, display: true)
             }
         } else {
             panel.setFrame(frame, display: true)
         }
+    }
+
+    /// Where the tab sits for a given look: on its edge, centred vertically.
+    private func frame(for mode: Mode) -> NSRect? {
+        let side = ShelfStore.tabSide
+        guard side != .hidden, let area = screen?.visibleFrame else { return nil }
+        let size = mode.size
+        return NSRect(x: side == .left ? area.minX : area.maxX - size.width,
+                      y: area.midY - size.height / 2,
+                      width: size.width, height: size.height)
     }
 
     private func ensurePanel() -> NSPanel {
@@ -166,8 +171,21 @@ final class ShelfTabController {
 
     // MARK: - Hover
 
+    /// Enter and exit events are not trusted on their own. The tab changes
+    /// size under the pointer when it is hovered, and the tracking area
+    /// follows the frame mid-animation: AppKit then sends exit, enter, exit…
+    /// and an empty tab, which grows the most, shook open and shut. The
+    /// pointer is asked where it really is, against the size the tab is
+    /// growing to.
     private func hover(_ inside: Bool) {
-        hovering = inside
+        let mouse = NSEvent.mouseLocation
+        let current = panel?.frame ?? .zero
+        let grown = frame(for: dragging ? mode : (ShelfStore.count == 0 ? .resting : .hovered))
+        let really = inside
+            || current.insetBy(dx: -2, dy: -2).contains(mouse)
+            || (hovering && (grown?.insetBy(dx: -2, dy: -2).contains(mouse) ?? false))
+        guard really != hovering else { return }
+        hovering = really
         update()
         hoverWork?.cancel()
         guard inside, !dragging else { return }
