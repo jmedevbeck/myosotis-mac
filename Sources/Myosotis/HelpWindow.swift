@@ -243,6 +243,8 @@ final class HelpWindow {
         h(L("The shelf"))
         l(L("A place to put files down mid-drag, to pick them all up later. Drop them on the Shelf petal, then drag them out together."))
         l(L("Dragging out of the shelf moves the file by default. The menu can make it copy instead."))
+        l(L("A tab on the edge of the screen shows how many files are on it. Rest the mouse on it to slide the shelf out, or drop a file on it."))
+        l(L("Shake a file while dragging it: a bubble comes up under the cursor to shelve it."))
 
         h(L("Watched folders"))
         l(L("A folder can be given a recipe. Anything dropped in it is converted on its own, into a « Converted » subfolder."))

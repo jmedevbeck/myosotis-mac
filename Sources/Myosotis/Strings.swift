@@ -229,6 +229,10 @@ enum Loc {
             "Un endroit où poser des fichiers en cours de route, pour les reprendre ensemble plus tard. Relâche-les sur le pétale Étagère, puis sors-les d'un bloc.",
         "Dragging out of the shelf moves the file by default. The menu can make it copy instead.":
             "Sortir un fichier de l'étagère le déplace, par défaut. Le menu peut le faire copier à la place.",
+        "A tab on the edge of the screen shows how many files are on it. Rest the mouse on it to slide the shelf out, or drop a file on it.":
+            "Une languette au bord de l'écran dit combien de fichiers elle porte. Pose la souris dessus pour faire sortir l'étagère, ou lâche un fichier dessus.",
+        "Shake a file while dragging it: a bubble comes up under the cursor to shelve it.":
+            "Secoue un fichier pendant que tu le glisses : une bulle vient sous le curseur pour le ranger.",
         "A folder can be given a recipe. Anything dropped in it is converted on its own, into a « Converted » subfolder.":
             "On peut donner une recette à un dossier. Tout ce qu'on y dépose est converti tout seul, dans un sous-dossier « Converti ».",
         "Video, audio and WEBP need ffmpeg, which is not bundled. The menu line says whether it is there, and offers the one command that installs it.":

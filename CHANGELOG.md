@@ -8,11 +8,64 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5, 0.14.6 et 0.14.7. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8 et 0.15.0. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.15.0 — build 30 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.15.0)
+
+### L'étagère sort du menu
+
+Jusqu'ici, l'étagère se trouvait au fond du menu de la barre, deux clics
+loin du geste qu'elle sert à couper en deux. Elle a maintenant sa place à
+l'écran.
+
+- **Une languette au bord** — droite par défaut, gauche ou masquée dans le
+  menu. Elle porte le nombre de fichiers. Vide, ce n'est qu'un trait.
+- **Un tiroir qui sort de la languette** au survol, et rentre quand la souris
+  s'en va. Ouvert depuis le menu, il reste jusqu'à sa croix. Plus de fenêtre à
+  barre de titre : verre sombre, coins de 24 pt, la matière de DevIsland pour
+  que les deux outils se ressemblent ; la surbrillance, elle, prend la couleur
+  d'accent du système.
+- **« Tout glisser »** sort tous les fichiers d'un seul geste.
+- **Pendant un glisser, la languette grandit** et accepte le fichier.
+- **Secouer le fichier** fait venir une bulle « Ranger » sous le curseur, pour
+  ne pas avoir à traverser l'écran. Trois allers-retours rapides ; un glisser
+  lent qui hésite, un tremblement de quelques pixels ou un trajet droit n'en
+  sont pas (autotest). Active par défaut, réglable dans le menu.
+
+Trois pièges rencontrés en route :
+
+- **La languette vide tremblait.** Elle grandit sous la souris, et pendant
+  l'animation AppKit envoie sortie, entrée, sortie… La position réelle du
+  pointeur est désormais redemandée avant de changer de taille.
+- **Un dépôt sur un fichier déjà rangé ne disait rien** et passait pour un
+  échec. La bulle dit maintenant « Déjà là ».
+- **Le chiffre de la pastille montait d'un point** : l'interligne de la police
+  n'était pas compté. Le centrage est mesuré sur les pixels dans l'autotest.
+
+### Une ombre sous la rosace
+
+La roue se détachait mal d'une fenêtre claire. Elle porte maintenant un halo
+sombre sans décalage, comme l'île de DevIsland, et l'ombre du cœur déborde sur
+le pied des pétales.
+
+Une ombre par pétale a été essayée et abandonnée : 16 ms par image en 1×, donc
+une roue qui saccade sur Retina. Deux calques bornés suffisent, ~2,5 ms. Le
+flou des ombres CoreGraphics se compte en pixels d'écran : il est ramené en
+points, sinon il sortait deux fois plus serré sur un Mac Retina qu'à l'essai.
+Les couloirs entre les pétales prennent l'ombre mais jamais la peinture d'une
+pétale, ce que l'autotest vérifie.
+
+### Une roue plus rapide
+
+- Ouverture : 0,46 s → **0,28 s**. Changement d'anneau : 0,26 → 0,18 s.
+- Les réglages d'une pétale (les qualités d'un JPEG…) arrivent après
+  **0,1 s** au lieu de 0,35 s, et se déploient en 0,07 s.
 
 ---
 
