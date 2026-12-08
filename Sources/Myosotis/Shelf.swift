@@ -135,7 +135,7 @@ final class ShelfController: NSObject {
     private var panel: NSPanel?
     private var stack: NSStackView?
     private var titleLabel: NSTextField?
-    private var badge: NSTextField?
+    private var badge: CountBadge?
     private var totalLabel: NSTextField?
     private var clearButton: NSButton?
     private var dragAll: DragAllView?
@@ -344,13 +344,7 @@ final class ShelfController: NSObject {
         title.translatesAutoresizingMaskIntoConstraints = false
         titleLabel = title
 
-        let badge = NSTextField(labelWithString: "")
-        badge.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-        badge.textColor = Island.onAccent
-        badge.alignment = .center
-        badge.wantsLayer = true
-        badge.layer?.backgroundColor = Island.accent.cgColor
-        badge.layer?.cornerRadius = 9
+        let badge = CountBadge()
         badge.translatesAutoresizingMaskIntoConstraints = false
         self.badge = badge
 
@@ -434,8 +428,6 @@ final class ShelfController: NSObject {
             title.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
             badge.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 8),
             badge.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
-            badge.heightAnchor.constraint(equalToConstant: 18),
-            badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 24),
             close.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -14 - edgeInset),
             close.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
             total.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -10),
@@ -488,7 +480,7 @@ final class ShelfController: NSObject {
         for view in stack.views { stack.removeView(view) }
 
         let urls = ShelfStore.urls
-        badge?.stringValue = urls.isEmpty ? "" : " \(urls.count) "
+        badge?.count = urls.count
         badge?.isHidden = urls.isEmpty
         totalLabel?.stringValue = urls.isEmpty
             ? ""
@@ -543,6 +535,50 @@ final class EdgeOutline: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// The count beside the title, as the Mac draws one in a sidebar: a grey
+/// capsule, the number centred in it by measurement -- a text field with a
+/// rounded layer behind it put the digit off centre, the field's own line
+/// height not being the capsule's.
+final class CountBadge: NSView {
+    var count = 0 {
+        didSet {
+            isHidden = count == 0
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+
+    private var text: String { count > 999 ? "999+" : "\(count)" }
+    private static let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+
+    override var intrinsicContentSize: NSSize {
+        let width = (text as NSString).size(withAttributes: [.font: Self.font]).width
+        return NSSize(width: max(20, ceil(width) + 12), height: 18)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let capsule = NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2,
+                                   yRadius: bounds.height / 2)
+        NSColor.white.withAlphaComponent(0.16).setFill()
+        capsule.fill()
+
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: Self.font, .foregroundColor: Island.text,
+        ]
+        let size = (text as NSString).size(withAttributes: attributes)
+        // Centré sur la hauteur des chiffres (hauteur de capitale), pas sur la
+        // boîte de la ligne, qui garde de la place pour les jambages.
+        // `draw(at:)` pose le bas de la ligne, et la ligne de base est sous
+        // le jambage ascendant : à la hauteur de ligne moins l'ascendant.
+        // Prendre le seul jambage descendant oubliait l'interligne, et le
+        // chiffre montait.
+        let baseline = bounds.midY - Self.font.capHeight / 2
+        let origin = NSPoint(x: bounds.midX - size.width / 2,
+                             y: baseline - (size.height - Self.font.ascender))
+        (text as NSString).draw(at: origin, withAttributes: attributes)
+    }
+}
+
 /// « Tout glisser » : a chip that is a drag source for every file on the
 /// shelf at once, to drop them all in one folder or one mail.
 private final class DragAllView: NSView, NSDraggingSource {
@@ -558,10 +594,10 @@ private final class DragAllView: NSView, NSDraggingSource {
         icon.image = NSImage(systemSymbolName: "square.stack.3d.up.fill",
                              accessibilityDescription: nil)
         icon.symbolConfiguration = .init(pointSize: 11, weight: .semibold)
-        icon.contentTintColor = Island.accent
+        icon.contentTintColor = Island.textSecondary
         label.stringValue = L("Drag all")
         label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.textColor = Island.accent
+        label.textColor = Island.text
         for view in [icon, label] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)

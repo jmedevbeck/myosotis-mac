@@ -1470,6 +1470,47 @@ enum SelfTest {
         }
     }
 
+    /// La pastille du nombre de fichiers : le chiffre doit tomber au centre
+    /// de la capsule. Mesuré sur les pixels, rendus quatre fois plus grands.
+    @MainActor private static func badgeChecks() {
+        for number in [1, 7, 42, 128] {
+            let badge = CountBadge()
+            badge.count = number
+            let size = badge.intrinsicContentSize
+            badge.frame = NSRect(origin: .zero, size: size)
+            let zoom = 4
+            let w = Int(size.width) * zoom, h = Int(size.height) * zoom
+            guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h,
+                                                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                isPlanar: false, colorSpaceName: .deviceRGB,
+                                                bytesPerRow: 0, bitsPerPixel: 0),
+                  let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+                check("rendu de la pastille", false)
+                return
+            }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            context.cgContext.scaleBy(x: CGFloat(zoom), y: CGFloat(zoom))
+            badge.draw(badge.bounds)
+            NSGraphicsContext.restoreGraphicsState()
+
+            // Les pixels du chiffre : presque opaques, là où la capsule ne
+            // l'est qu'à 16 %.
+            var minX = w, maxX = 0, minY = h, maxY = 0
+            for y in 0..<h {
+                for x in 0..<w where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 {
+                    minX = min(minX, x); maxX = max(maxX, x)
+                    minY = min(minY, y); maxY = max(maxY, y)
+                }
+            }
+            guard maxX >= minX else { check("le chiffre \(number) est dessiné", false); continue }
+            let dx = abs(Double(minX + maxX) / 2 - Double(w - 1) / 2) / Double(zoom)
+            let dy = (Double(minY + maxY) / 2 - Double(h - 1) / 2) / Double(zoom)
+            check("pastille « \(number) » : centrée à \(round(dx * 10) / 10) × "
+                  + "\(round(dy * 10) / 10) pt près", dx <= 0.6 && abs(dy) <= 0.5)
+        }
+    }
+
     /// La languette et la secousse : les réglages, et surtout ce qui compte
     /// comme une secousse -- un glisser qui hésite ne doit pas en être une.
     private static func shelfTabChecks() {
@@ -1589,6 +1630,7 @@ enum SelfTest {
         ShelfStore.dragMoves = true
 
         shelfTabChecks()
+        await MainActor.run { badgeChecks() }
 
         // La fenêtre d'aide ne doit jamais s'ouvrir pendant un autotest.
         let introSuppressed = await MainActor.run { HelpWindow.hasBeenSeen }

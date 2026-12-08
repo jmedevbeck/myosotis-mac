@@ -271,11 +271,15 @@ enum Island {
     }
     /// The glass tint, #101113, translucent so the desktop still lives through.
     static let background = hex(0x101113, 0.74)
-    /// Aqua, DevIsland's brand colour, and its deeper cyan for gradients.
-    static let accent = hex(0x5EEAD4)
-    static let accentDeep = hex(0x3BCAE8)
-    /// Ink on the aqua: near black.
-    static let onAccent = NSColor.black.withAlphaComponent(0.85)
+    /// The highlight is the Mac's own: the accent colour chosen in System
+    /// Settings, as on a selected row. DevIsland's aqua read as green here,
+    /// louder than a highlight should be.
+    static var accent: NSColor { .controlAccentColor }
+    static var accentDeep: NSColor {
+        NSColor.controlAccentColor.blended(withFraction: 0.18, of: .black) ?? .controlAccentColor
+    }
+    /// Ink on the accent: white, as on a selected row.
+    static let onAccent = NSColor.white
     static let text = hex(0xF4F5F7)
     static let textSecondary = hex(0x989DA6)
     static let elevated = hex(0x292C32, 0.9)
