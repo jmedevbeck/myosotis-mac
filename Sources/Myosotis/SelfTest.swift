@@ -1470,6 +1470,112 @@ enum SelfTest {
         }
     }
 
+    /// La pastille du nombre de fichiers : le chiffre doit tomber au centre
+    /// de la capsule. Mesuré sur les pixels, rendus quatre fois plus grands.
+    @MainActor private static func badgeChecks() {
+        for number in [1, 7, 42, 128] {
+            let badge = CountBadge()
+            badge.count = number
+            let size = badge.intrinsicContentSize
+            badge.frame = NSRect(origin: .zero, size: size)
+            let zoom = 4
+            let w = Int(size.width) * zoom, h = Int(size.height) * zoom
+            guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h,
+                                                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                isPlanar: false, colorSpaceName: .deviceRGB,
+                                                bytesPerRow: 0, bitsPerPixel: 0),
+                  let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+                check("rendu de la pastille", false)
+                return
+            }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            context.cgContext.scaleBy(x: CGFloat(zoom), y: CGFloat(zoom))
+            badge.draw(badge.bounds)
+            NSGraphicsContext.restoreGraphicsState()
+
+            // Les pixels du chiffre : presque opaques, là où la capsule ne
+            // l'est qu'à 16 %.
+            var minX = w, maxX = 0, minY = h, maxY = 0
+            for y in 0..<h {
+                for x in 0..<w where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 {
+                    minX = min(minX, x); maxX = max(maxX, x)
+                    minY = min(minY, y); maxY = max(maxY, y)
+                }
+            }
+            guard maxX >= minX else { check("le chiffre \(number) est dessiné", false); continue }
+            let dx = abs(Double(minX + maxX) / 2 - Double(w - 1) / 2) / Double(zoom)
+            let dy = (Double(minY + maxY) / 2 - Double(h - 1) / 2) / Double(zoom)
+            check("pastille « \(number) » : centrée à \(round(dx * 10) / 10) × "
+                  + "\(round(dy * 10) / 10) pt près", dx <= 0.6 && abs(dy) <= 0.5)
+        }
+    }
+
+    /// La languette et la secousse : les réglages, et surtout ce qui compte
+    /// comme une secousse -- un glisser qui hésite ne doit pas en être une.
+    private static func shelfTabChecks() {
+        UserDefaults.standard.removeObject(forKey: "shelfTabSide")
+        UserDefaults.standard.removeObject(forKey: "shelfShake")
+        check("la languette est à droite par défaut", ShelfStore.tabSide == .right)
+        check("la secousse est active par défaut", ShelfStore.shakeToShelve)
+        ShelfStore.tabSide = .left
+        check("le côté se retient", ShelfStore.tabSide == .left)
+        ShelfStore.shakeToShelve = false
+        check("la secousse se coupe", !ShelfStore.shakeToShelve)
+
+        // Une vraie secousse : 60 px d'aller-retour, toutes les 80 ms.
+        var shake = ShakeDetector()
+        var fired = 0
+        var t: TimeInterval = 100
+        for step in 0..<40 {
+            let x = 500 + 60 * sin(Double(step) * .pi / 4)
+            if shake.feed(x: x, at: t) { fired += 1 }
+            t += 0.02
+        }
+        check("une secousse rapide est reconnue, une seule fois (\(fired))", fired == 1)
+
+        // Le même mouvement, dix fois plus lent : quelqu'un qui cherche son
+        // dossier, pas une secousse.
+        shake.reset()
+        fired = 0
+        for step in 0..<40 {
+            let x = 500 + 60 * sin(Double(step) * .pi / 4)
+            if shake.feed(x: x, at: t) { fired += 1 }
+            t += 0.2
+        }
+        check("un glisser lent qui va et vient n'est pas une secousse", fired == 0)
+
+        // Rapide mais minuscule : la main qui tremble.
+        shake.reset()
+        fired = 0
+        for step in 0..<40 {
+            let x = 500 + 8 * sin(Double(step) * .pi / 2)
+            if shake.feed(x: x, at: t) { fired += 1 }
+            t += 0.02
+        }
+        check("un tremblement de quelques pixels n'est pas une secousse", fired == 0)
+
+        // Un glisser droit vers le bord, sans retour.
+        shake.reset()
+        fired = 0
+        for step in 0..<60 {
+            if shake.feed(x: 100 + CGFloat(step) * 20, at: t) { fired += 1 }
+            t += 0.016
+        }
+        check("un glisser droit n'est pas une secousse", fired == 0)
+
+        // Les tailles de la languette : elle grandit pour un glisser, encore
+        // pour la cible, et reste fine quand l'étagère est vide.
+        let sizes = ShelfTabController.Mode.self
+        check("la languette grandit pendant un glisser",
+              sizes.dragging.size.width > sizes.resting.size.width
+              && sizes.dragging.size.height > sizes.resting.size.height)
+        check("et encore quand le fichier est dessus",
+              sizes.targeted.size.width > sizes.dragging.size.width)
+        check("vide, elle n'est qu'un trait",
+              sizes.empty.size.width < sizes.resting.size.width)
+    }
+
     /// The shelf, recipes, and a watched folder doing a real conversion.
     ///
     /// All three live in the user's own preferences, under the same bundle id
@@ -1484,7 +1590,11 @@ enum SelfTest {
         let savedLast = LastActions.stored
         let savedAutoOpen = ShelfStore.autoOpen
         let savedDragMoves = ShelfStore.dragMoves
+        let savedSide = UserDefaults.standard.object(forKey: "shelfTabSide")
+        let savedShake = UserDefaults.standard.object(forKey: "shelfShake")
         defer {
+            UserDefaults.standard.set(savedSide, forKey: "shelfTabSide")
+            UserDefaults.standard.set(savedShake, forKey: "shelfShake")
             ShelfStore.paths = savedShelf
             Recipes.all = savedRecipes
             WatchedFolders.all = savedFolders
@@ -1518,6 +1628,9 @@ enum SelfTest {
         check("et il ne propose pas aussi le déplacement",
               !ShelfStore.dragOperation.contains(.move))
         ShelfStore.dragMoves = true
+
+        shelfTabChecks()
+        await MainActor.run { badgeChecks() }
 
         // La fenêtre d'aide ne doit jamais s'ouvrir pendant un autotest.
         let introSuppressed = await MainActor.run { HelpWindow.hasBeenSeen }
@@ -2503,22 +2616,54 @@ enum SelfTest {
                 return colour?.alphaComponent ?? 0
             }
 
+            func colour(_ degrees: Double, _ radius: Double) -> NSColor? {
+                let p = at(degrees, radius)
+                return bitmap.colorAt(x: Int(p.x.rounded()), y: Int((size - p.y).rounded()))?
+                    .usingColorSpace(.deviceRGB)
+            }
+            func brightness(_ degrees: Double, _ radius: Double) -> CGFloat {
+                guard let c = colour(degrees, radius) else { return 0 }
+                return max(c.redComponent, c.greenComponent, c.blueComponent)
+            }
+            /// Le halo a le droit d'y être, la peinture d'une pétale non :
+            /// transparent, ou noir.
+            func onlyShadow(_ degrees: Double, _ radius: Double) -> Bool {
+                alpha(degrees, radius) < 0.05 || brightness(degrees, radius) < 0.2
+            }
+
             check("le pétale est bien peint", alpha(90, onPetal) > 0.5)
             check("le moyeu est bien peint", alpha(0, 10) > 0.5)
             check("rien au-delà de la roue", alpha(90, Double(m.optionOuter) + 40) < 0.05)
-            // The channel runs along the boundary between two petals. Empty at
-            // both ends means it really is a channel and not a wedge.
-            //
+            // The channel runs along the boundary between two petals. No petal
+            // paint at either end means it really is a channel and not a
+            // wedge. The halo falls in it, on purpose: only that.
             let boundary = 90 - stepDegrees / 2
-            check("couloir vide près du moyeu",
-                  alpha(boundary, Double(m.inner) + 8) < 0.05)
+            check("couloir sans peinture près du moyeu",
+                  onlyShadow(boundary, Double(m.inner) + 8))
             // The heart is a plain circle again, set back by half a channel.
             // The ring of air it leaves is what keeps the petals' own inner
             // outline visible, so it is checked on the drawing, at a radius
             // between the heart's edge and the petals'.
-            check("un anneau d'air autour du cœur", alpha(90, 59.5) < 0.05)
-            check("couloir vide près de la pointe",
-                  alpha(boundary, Double(m.outer) - 8) < 0.05)
+            check("un anneau sans peinture autour du cœur", onlyShadow(90, 59.5))
+            check("couloir sans peinture près de la pointe",
+                  onlyShadow(boundary, Double(m.outer) - 8))
+
+            // Le halo : sans décalage, donc autant dessus que dessous, et
+            // prononcé.
+            // Mesuré au droit de deux pétales opposées, à 12 pt du bord.
+            let opposite = 90 + stepDegrees * Double(view.petals.count / 2)
+            let below = alpha(opposite, Double(m.outer) + 12)
+            let above = alpha(90, Double(m.outer) + 12)
+            check("un halo prononcé autour de la rosace (\(Int(above * 100)) %)", above > 0.12)
+            check("sans décalage : autant d'un côté que de l'autre",
+                  abs(below - above) < 0.05)
+            // Et l'ombre du cœur déborde sur le pied des pétales : près du
+            // cœur, une pétale est plus sombre qu'en son milieu.
+            let foot = brightness(90, Double(m.inner) + 6)
+            let middle = brightness(90, onPetal)
+            check("l'ombre du cœur déborde sur les pétales "
+                  + "(\(Int(foot * 100)) % contre \(Int(middle * 100)) %)",
+                  foot < middle - 0.05)
         } else {
             check("rendu hors écran disponible", false)
         }

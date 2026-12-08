@@ -25,6 +25,9 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var recipesItem: NSMenuItem?
     private var watchItem: NSMenuItem?
     private let shelf = ShelfController()
+    private lazy var shelfTab = ShelfTabController(shelf: shelf)
+    private var tabSideItem: NSMenuItem?
+    private var shakeItem: NSMenuItem?
     private let help = HelpWindow()
     private let folders = FolderService()
 
@@ -32,6 +35,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         buildStatusItem()
         wireMonitor()
         Converter.shelfDidChange = { [weak self] in self?.shelf.shelfDidChange() }
+        shelfTab.start()
         folders.onReport = { [weak self] text in self?.toast.show(text) }
         folders.reload()
         startOrAskForPermission()
@@ -120,6 +124,18 @@ final class AppController: NSObject, NSApplicationDelegate {
         dragMoves.state = ShelfStore.dragMoves ? .on : .off
         dragMovesItem = dragMoves
         menu.addItem(dragMoves)
+
+        let side = NSMenuItem(title: L("Edge tab"), action: nil, keyEquivalent: "")
+        side.submenu = buildTabSideMenu()
+        tabSideItem = side
+        menu.addItem(side)
+
+        let shake = NSMenuItem(title: L("Shake a dragged file to shelve it"),
+                               action: #selector(toggleShake), keyEquivalent: "")
+        shake.target = self
+        shake.state = ShelfStore.shakeToShelve ? .on : .off
+        shakeItem = shake
+        menu.addItem(shake)
 
         menu.addItem(buildRecipesItem())
         menu.addItem(buildWatchItem())
@@ -359,6 +375,34 @@ final class AppController: NSObject, NSApplicationDelegate {
         refreshLoginItem()
     }
 
+    private func buildTabSideMenu() -> NSMenu {
+        let submenu = NSMenu()
+        let names: [(ShelfStore.Side, String)] = [
+            (.left, L("Left edge")), (.right, L("Right edge")), (.hidden, L("Hidden")),
+        ]
+        for (side, name) in names {
+            let entry = NSMenuItem(title: name, action: #selector(pickTabSide(_:)),
+                                   keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = side.rawValue
+            entry.state = ShelfStore.tabSide == side ? .on : .off
+            submenu.addItem(entry)
+        }
+        return submenu
+    }
+
+    @objc private func pickTabSide(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let side = ShelfStore.Side(rawValue: raw) else { return }
+        ShelfStore.tabSide = side
+        tabSideItem?.submenu = buildTabSideMenu()
+    }
+
+    @objc private func toggleShake() {
+        ShelfStore.shakeToShelve.toggle()
+        shakeItem?.state = ShelfStore.shakeToShelve ? .on : .off
+    }
+
     @objc private func toggleShelfAutoOpen() {
         ShelfStore.autoOpen.toggle()
         autoOpenItem?.state = ShelfStore.autoOpen ? .on : .off
@@ -581,7 +625,14 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     private func wireMonitor() {
         monitor.onOpen = { [weak self] point, urls, ring in
+            self?.shelfTab.wheelOpened()
             self?.wheel.show(at: point, urls: urls, ring: ring)
+        }
+        monitor.onFileDrag = { [weak self] active in
+            self?.shelfTab.fileDrag(active)
+        }
+        monitor.onShake = { [weak self] point in
+            self?.shelfTab.shaken(at: point)
         }
         monitor.onMove = { [weak self] point in
             self?.wheel.update(at: point)

@@ -7,13 +7,13 @@ import QuartzCore
 final class WheelController {
 
     /// How long the cursor must rest on a petal before its settings ring opens.
-    private static let dwell: TimeInterval = 0.35
+    private static let dwell: TimeInterval = 0.1
 
     /// The wheel blooms open; a ring swap re-blooms faster, because the user is
     /// already mid-drag and waiting.
-    private static let openBloom: TimeInterval = 0.46
-    private static let swapBloom: TimeInterval = 0.26
-    private static let optionBloom: TimeInterval = 0.18
+    private static let openBloom: TimeInterval = 0.28
+    private static let swapBloom: TimeInterval = 0.18
+    private static let optionBloom: TimeInterval = 0.07
 
     private var panel: NSPanel?
     private var view: WheelView?

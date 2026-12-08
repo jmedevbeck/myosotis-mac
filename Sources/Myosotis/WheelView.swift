@@ -270,6 +270,8 @@ final class WheelView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard !petals.isEmpty else { return }
 
+        drawOuterHalo()
+
         for (i, petal) in petals.enumerated() {
             let progress = petalProgress(i)
             guard progress > 0.001 else { continue }
@@ -277,7 +279,118 @@ final class WheelView: NSView {
         }
 
         drawOptionRing()
+        drawHeartShadow()
         drawHub()
+    }
+
+    /// Deux ombres, pas une par pétale : celle-là coûtait trop cher par
+    /// image sur un écran Retina.
+    ///
+    /// - un halo sombre, sans décalage, comme l'île de DevIsland, autour de
+    ///   toute la rosace (et dans ses couloirs). Dessiné AVANT les pétales,
+    ///   il ne les assombrit pas ;
+    /// - l'ombre du cœur, dessinée APRÈS : elle part du centre et déborde
+    ///   sur le pied des pétales, ce qui les détache du cœur et entre elles.
+    private func haloShapes() -> (shapes: [NSBezierPath], opened: CGFloat) {
+        var shapes: [NSBezierPath] = []
+        var opened: CGFloat = 0
+        for index in petals.indices {
+            let progress = petalProgress(index)
+            guard progress > 0.001 else { continue }
+            shapes.append(petalPath(index, progress: progress))
+            opened = max(opened, progress)
+        }
+        if let expanded, optionBloom > 0.001 {
+            shapes += optionPaths(of: expanded)
+        }
+        if let hub = hubPath() { shapes.append(hub) }
+        return (shapes, opened)
+    }
+
+    private func hubPath() -> NSBezierPath? {
+        let radius = heartRadius * hubProgress
+        guard radius > 1 else { return nil }
+        return NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius,
+                                           width: radius * 2, height: radius * 2))
+    }
+
+    /// Le flou d'une ombre CoreGraphics se compte en pixels de l'écran, pas
+    /// en points : sur un écran Retina il sortait deux fois plus serré qu'à
+    /// l'essai. Ramené en points ici.
+    private func deviceBlur(_ points: CGFloat, in context: CGContext) -> CGFloat {
+        let scale = context.convertToDeviceSpace(CGSize(width: 1, height: 0)).width
+        return points * max(abs(scale), 1)
+    }
+
+    /// Projette l'ombre des formes données, puis les efface : il ne reste que
+    /// ce qui tombe autour.
+    private func castShadow(of shapes: [NSBezierPath], blur: CGFloat, strength: CGFloat,
+                            in context: CGContext) {
+        guard !shapes.isEmpty, strength > 0.001 else { return }
+        let reach = blur * 1.6
+        let area = shapes.reduce(NSRect.null) { $0.union($1.bounds) }
+            .insetBy(dx: -reach, dy: -reach)
+        context.saveGState()
+        context.beginTransparencyLayer(in: area, auxiliaryInfo: nil)
+
+        context.saveGState()
+        context.setShadow(offset: .zero, blur: deviceBlur(blur, in: context),
+                          color: NSColor.black.withAlphaComponent(strength).cgColor)
+        context.beginTransparencyLayer(in: area, auxiliaryInfo: nil)
+        NSColor.black.setFill()
+        shapes.forEach { $0.fill() }
+        context.endTransparencyLayer()
+        context.restoreGState()
+
+        context.setBlendMode(.clear)
+        shapes.forEach { $0.fill() }
+
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
+    private func drawOuterHalo() {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let (shapes, opened) = haloShapes()
+        castShadow(of: shapes, blur: Self.haloBlur, strength: Self.haloStrength * opened,
+                   in: context)
+    }
+
+    private func drawHeartShadow() {
+        guard let context = NSGraphicsContext.current?.cgContext, let hub = hubPath()
+        else { return }
+        castShadow(of: [hub], blur: Self.heartBlur, strength: Self.heartStrength * hubProgress,
+                   in: context)
+    }
+
+    static let haloBlur: CGFloat = 28
+    static let haloStrength: CGFloat = 0.85
+    static let heartBlur: CGFloat = 22
+    static let heartStrength: CGFloat = 0.9
+
+    private func petalPath(_ index: Int, progress: CGFloat) -> NSBezierPath {
+        let outer = innerRadius + (outerRadius - innerRadius) * progress
+        let half = (step / 2) * (0.55 + 0.45 * progress)
+        let twist = (1 - progress) * 0.12
+        return sectorPath(mid: midAngle(index) - twist, half: half,
+                          inner: innerRadius, outer: outer,
+                          corner: corners.petalCorner)
+    }
+
+    private func optionPaths(of expanded: Int) -> [NSBezierPath] {
+        let options = expandedOptions
+        guard !options.isEmpty else { return [] }
+        let mid = midAngle(expanded)
+        let start = mid - step / 2
+        let slice = step / CGFloat(options.count)
+        let depth = (optionOuter - optionInner) * (0.55 + 0.45 * optionBloom)
+        return options.indices.map { i in
+            let high = start + CGFloat(options.count - i) * slice
+            let low = start + CGFloat(options.count - i - 1) * slice
+            return sectorPath(mid: (low + high) / 2, half: slice / 2,
+                              inner: optionInner, outer: optionInner + depth,
+                              corner: corners.tileCorner)
+        }
     }
 
     private func drawPetal(_ petal: Petal, at index: Int, progress: CGFloat) {

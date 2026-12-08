@@ -30,12 +30,22 @@ final class DragMonitor {
     var onCommit: ((CGPoint) -> Void)?
     var onKey: ((Key) -> Void)?
     var onCancel: (() -> Void)?
+    /// A drag carrying files has started (true) or ended (false). Any drag:
+    /// the edge tab grows for it whether or not a modifier is held.
+    var onFileDrag: ((Bool) -> Void)?
+    /// The dragged files were shaken. Called once per drag at most.
+    var onShake: ((CGPoint) -> Void)?
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var phase: Phase = .idle
     private var mouseDown = false
     private var urls: [URL] = []
+    /// The drag pasteboard's count at the press. A file drag is one that has
+    /// written to it since -- moving a window or selecting text does not.
+    private var dragCountAtPress = 0
+    private var fileDrag = false
+    private var shake = ShakeDetector()
 
     var isRunning: Bool { tap != nil }
 
@@ -104,6 +114,9 @@ final class DragMonitor {
             mouseDown = true
             phase = .idle
             urls = []
+            dragCountAtPress = NSPasteboard(name: .drag).changeCount
+            endFileDrag()
+            shake.reset()
             return false
 
         case .leftMouseDragged:
@@ -112,6 +125,13 @@ final class DragMonitor {
                 onMove?(event.location)
             } else {
                 phase = .dragging
+                noticeFileDrag()
+                if fileDrag, ShelfStore.shakeToShelve,
+                   shake.feed(x: event.location.x,
+                              at: ProcessInfo.processInfo.systemUptime) {
+                    let location = event.location
+                    DispatchQueue.main.async { [weak self] in self?.onShake?(location) }
+                }
                 tryOpen(at: event.location, flags: event.flags)
             }
             return false
@@ -134,6 +154,7 @@ final class DragMonitor {
 
         case .leftMouseUp:
             mouseDown = false
+            endFileDrag()
             guard phase == .wheelOpen else {
                 phase = .idle
                 urls = []
@@ -220,6 +241,25 @@ final class DragMonitor {
         }
     }
 
+    /// Cheap until the pasteboard actually changes: one integer compared per
+    /// mouse move, and the URLs are only looked at once.
+    private func noticeFileDrag() {
+        guard !fileDrag else { return }
+        let board = NSPasteboard(name: .drag)
+        guard board.changeCount != dragCountAtPress else { return }
+        dragCountAtPress = board.changeCount
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        guard board.canReadObject(forClasses: [NSURL.self], options: options) else { return }
+        fileDrag = true
+        DispatchQueue.main.async { [weak self] in self?.onFileDrag?(true) }
+    }
+
+    private func endFileDrag() {
+        guard fileDrag else { return }
+        fileDrag = false
+        DispatchQueue.main.async { [weak self] in self?.onFileDrag?(false) }
+    }
+
     private func tryOpen(at location: CGPoint, flags: CGEventFlags) {
         guard let ring = Self.ring(for: flags) else { return }
         if urls.isEmpty { urls = Self.draggedFileURLs() }
@@ -256,6 +296,61 @@ final class DragMonitor {
             return []
         }
         return objects.compactMap { $0 as? URL }
+    }
+}
+
+/// Tells a shake from a drag that simply wanders.
+///
+/// A shake is the hand going back and forth, fast: a few reversals of the
+/// horizontal direction, each after a real swing, all within a short window.
+/// A slow drag that hesitates over a folder reverses too, but over seconds,
+/// or by a few pixels -- neither counts.
+struct ShakeDetector {
+    /// How far the hand must travel one way before turning back counts.
+    var swing: CGFloat = 36
+    /// How many reversals make a shake: left, right, left is two.
+    var reversalsNeeded = 3
+    /// All of them within this many seconds.
+    var window: TimeInterval = 0.8
+
+    private var extreme: CGFloat?
+    private var direction: CGFloat = 0
+    private var reversals: [TimeInterval] = []
+    private var fired = false
+
+    mutating func reset() {
+        extreme = nil
+        direction = 0
+        reversals = []
+        fired = false
+    }
+
+    /// True exactly once, on the reversal that completes the shake.
+    mutating func feed(x: CGFloat, at time: TimeInterval) -> Bool {
+        guard !fired else { return false }
+        guard let far = extreme else {
+            extreme = x
+            return false
+        }
+        let delta = x - far
+        if direction == 0 {
+            // The first stroke: wait until it is a real one.
+            if abs(delta) >= swing { direction = delta > 0 ? 1 : -1; extreme = x }
+            return false
+        }
+        if delta * direction > 0 {
+            // Still going the same way: the stroke gets longer.
+            extreme = x
+            return false
+        }
+        guard abs(delta) >= swing else { return false }
+        direction = -direction
+        extreme = x
+        reversals.append(time)
+        reversals.removeAll { time - $0 > window }
+        guard reversals.count >= reversalsNeeded else { return false }
+        fired = true
+        return true
     }
 }
 
