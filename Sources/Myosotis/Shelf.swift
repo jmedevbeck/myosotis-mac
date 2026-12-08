@@ -42,11 +42,47 @@ enum ShelfStore {
     /// rather than in the view so the self-test can read it.
     static var dragOperation: NSDragOperation { dragMoves ? .move : .copy }
 
+    /// Where the edge tab sits, or nowhere.
+    enum Side: String, CaseIterable {
+        case left, right, hidden
+    }
+
+    private static let sideKey = "shelfTabSide"
+    private static let shakeKey = "shelfShake"
+
+    /// Right by default: the left edge is where the Finder's sidebar lives,
+    /// and a file is usually dragged away from it, not towards it.
+    static var tabSide: Side {
+        get {
+            UserDefaults.standard.string(forKey: sideKey).flatMap(Side.init) ?? .right
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: sideKey)
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+
+    /// Shaking a dragged file brings a drop zone under the cursor. On by
+    /// default: nothing happens unless you shake, and nobody shakes a file
+    /// by accident for long.
+    static var shakeToShelve: Bool {
+        get { UserDefaults.standard.object(forKey: shakeKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: shakeKey) }
+    }
+
+    /// Posted whenever what is on the shelf changes, whoever changed it: the
+    /// petal, the panel, a row pulled out, the tab. One signal instead of
+    /// every caller remembering every view that shows the count.
+    static let didChange = Notification.Name("MyosotisShelfDidChange")
+
     /// Paths, not bookmarks: if a file is moved or deleted behind our back we
     /// want the entry to disappear, not to follow it somewhere unexpected.
     static var paths: [String] {
         get { UserDefaults.standard.stringArray(forKey: key) ?? [] }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: key)
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
     }
 
     /// Only what is still there. The shelf survives a relaunch, but files do
@@ -96,17 +132,106 @@ final class ShelfController: NSObject {
 
     var isVisible: Bool { panel?.isVisible == true }
 
+    /// Where the panel is on screen, for the tab to know when the mouse has
+    /// left both of them.
+    var frame: NSRect? { isVisible ? panel?.frame : nil }
+
+    /// Opened by hovering the edge tab rather than from the menu. Only then
+    /// does leaving it put it away again.
+    private(set) var openedFromTab = false
+
+    override init() {
+        super.init()
+        // Whoever changed the shelf, an open panel keeps up.
+        NotificationCenter.default.addObserver(
+            forName: ShelfStore.didChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshIfVisible() }
+        }
+    }
+
     func toggle() {
         if isVisible { hide() } else { show() }
     }
 
     func show() {
         let panel = ensurePanel()
+        openedFromTab = false
+        fading = false
+        generation += 1
+        panel.alphaValue = 1
         refresh()
         panel.orderFrontRegardless()
     }
 
-    func hide() { panel?.orderOut(nil) }
+    func hide() {
+        openedFromTab = false
+        fading = false
+        generation += 1
+        panel?.orderOut(nil)
+        panel?.alphaValue = 1
+    }
+
+    /// Slides the panel out from the edge tab, level with it.
+    func slide(from tab: NSRect, side: ShelfStore.Side, within area: NSRect) {
+        let panel = ensurePanel()
+        generation += 1
+        if fading {
+            // Back on the tab while it was leaving: it stays.
+            fading = false
+            openedFromTab = true
+            panel.animator().alphaValue = 1
+            return
+        }
+        if panel.isVisible { return }
+        refresh()
+        openedFromTab = true
+
+        let size = panel.frame.size
+        let gap: CGFloat = 8
+        var target = NSRect(origin: .zero, size: size)
+        target.origin.x = side == .left ? tab.maxX + gap : tab.minX - gap - size.width
+        target.origin.y = tab.midY - size.height / 2
+        target.origin.y = max(area.minY + 4, min(target.origin.y, area.maxY - size.height - 4))
+
+        // Starts tucked toward the edge and transparent, ends in place: the
+        // eye reads it as coming out of the tab.
+        var start = target
+        start.origin.x += side == .left ? -28 : 28
+        panel.setFrame(start, display: false)
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.18
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(target, display: true)
+            panel.animator().alphaValue = 1
+        }
+    }
+
+    /// The reverse of `slide`, quicker.
+    func slideAway() {
+        guard let panel, panel.isVisible, openedFromTab, !fading else { return }
+        openedFromTab = false
+        fading = true
+        generation += 1
+        let mine = generation
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.12
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                // Brought back, or opened for good from the menu, meanwhile.
+                guard let self, self.generation == mine else { return }
+                self.fading = false
+                panel.orderOut(nil)
+                panel.alphaValue = 1
+            }
+        })
+    }
+
+    private var fading = false
+    private var generation = 0
 
     /// Called when the interface language changes: the panel's own chrome was
     /// built in the old language.

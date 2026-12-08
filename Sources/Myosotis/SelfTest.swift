@@ -1470,6 +1470,71 @@ enum SelfTest {
         }
     }
 
+    /// La languette et la secousse : les réglages, et surtout ce qui compte
+    /// comme une secousse -- un glisser qui hésite ne doit pas en être une.
+    private static func shelfTabChecks() {
+        UserDefaults.standard.removeObject(forKey: "shelfTabSide")
+        UserDefaults.standard.removeObject(forKey: "shelfShake")
+        check("la languette est à droite par défaut", ShelfStore.tabSide == .right)
+        check("la secousse est active par défaut", ShelfStore.shakeToShelve)
+        ShelfStore.tabSide = .left
+        check("le côté se retient", ShelfStore.tabSide == .left)
+        ShelfStore.shakeToShelve = false
+        check("la secousse se coupe", !ShelfStore.shakeToShelve)
+
+        // Une vraie secousse : 60 px d'aller-retour, toutes les 80 ms.
+        var shake = ShakeDetector()
+        var fired = 0
+        var t: TimeInterval = 100
+        for step in 0..<40 {
+            let x = 500 + 60 * sin(Double(step) * .pi / 4)
+            if shake.feed(x: x, at: t) { fired += 1 }
+            t += 0.02
+        }
+        check("une secousse rapide est reconnue, une seule fois (\(fired))", fired == 1)
+
+        // Le même mouvement, dix fois plus lent : quelqu'un qui cherche son
+        // dossier, pas une secousse.
+        shake.reset()
+        fired = 0
+        for step in 0..<40 {
+            let x = 500 + 60 * sin(Double(step) * .pi / 4)
+            if shake.feed(x: x, at: t) { fired += 1 }
+            t += 0.2
+        }
+        check("un glisser lent qui va et vient n'est pas une secousse", fired == 0)
+
+        // Rapide mais minuscule : la main qui tremble.
+        shake.reset()
+        fired = 0
+        for step in 0..<40 {
+            let x = 500 + 8 * sin(Double(step) * .pi / 2)
+            if shake.feed(x: x, at: t) { fired += 1 }
+            t += 0.02
+        }
+        check("un tremblement de quelques pixels n'est pas une secousse", fired == 0)
+
+        // Un glisser droit vers le bord, sans retour.
+        shake.reset()
+        fired = 0
+        for step in 0..<60 {
+            if shake.feed(x: 100 + CGFloat(step) * 20, at: t) { fired += 1 }
+            t += 0.016
+        }
+        check("un glisser droit n'est pas une secousse", fired == 0)
+
+        // Les tailles de la languette : elle grandit pour un glisser, encore
+        // pour la cible, et reste fine quand l'étagère est vide.
+        let sizes = ShelfTabController.Mode.self
+        check("la languette grandit pendant un glisser",
+              sizes.dragging.size.width > sizes.resting.size.width
+              && sizes.dragging.size.height > sizes.resting.size.height)
+        check("et encore quand le fichier est dessus",
+              sizes.targeted.size.width > sizes.dragging.size.width)
+        check("vide, elle n'est qu'un trait",
+              sizes.empty.size.width < sizes.resting.size.width)
+    }
+
     /// The shelf, recipes, and a watched folder doing a real conversion.
     ///
     /// All three live in the user's own preferences, under the same bundle id
@@ -1484,7 +1549,11 @@ enum SelfTest {
         let savedLast = LastActions.stored
         let savedAutoOpen = ShelfStore.autoOpen
         let savedDragMoves = ShelfStore.dragMoves
+        let savedSide = UserDefaults.standard.object(forKey: "shelfTabSide")
+        let savedShake = UserDefaults.standard.object(forKey: "shelfShake")
         defer {
+            UserDefaults.standard.set(savedSide, forKey: "shelfTabSide")
+            UserDefaults.standard.set(savedShake, forKey: "shelfShake")
             ShelfStore.paths = savedShelf
             Recipes.all = savedRecipes
             WatchedFolders.all = savedFolders
@@ -1518,6 +1587,8 @@ enum SelfTest {
         check("et il ne propose pas aussi le déplacement",
               !ShelfStore.dragOperation.contains(.move))
         ShelfStore.dragMoves = true
+
+        shelfTabChecks()
 
         // La fenêtre d'aide ne doit jamais s'ouvrir pendant un autotest.
         let introSuppressed = await MainActor.run { HelpWindow.hasBeenSeen }
