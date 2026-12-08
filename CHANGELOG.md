@@ -8,11 +8,35 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8 et 0.15.0. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0 et 0.15.1. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.15.1 — build 31 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.15.1)
+
+### Une photo en PDF pesait des dizaines de fois son poids
+
+Une photo HEIF d'iPhone de 2 Mo devenait un **PDF de 25 Mo**. Image → PDF
+dessinait l'image décodée dans la page, et CoreGraphics range alors chaque
+pixel sans perte. Le JPEG passait par le même chemin et grossissait autant.
+
+Un PDF ne peut pas contenir de HEIF : un peu de croissance est inévitable,
+le HEIF comprimant environ deux fois mieux que le JPEG. Mais quarante fois,
+non. La photo est maintenant mise en **JPEG qualité 0,9** avant d'entrer dans
+la page ; CoreGraphics l'écrit telle quelle (DCTDecode), profil couleur
+compris — une photo Display P3 reste P3. Mesuré sur une image de
+4032 × 4032 : 15,2 Mo avant, 1,6 Mo après.
+
+Un piège en route : ImageIO décode une photo HEIF **avec un canal alpha**
+qu'elle n'utilise pas. Juger la transparence sur l'image décodée aurait
+laissé tous les HEIF sans perte — c'est-à-dire le cas même qu'il fallait
+corriger. La transparence est donc demandée au fichier, et une image qui en a
+vraiment une (un logo détouré) reste sans perte. Les deux cas sont dans
+l'autotest, comparés au PDF sans perte d'avant.
 
 ---
 

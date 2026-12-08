@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.15.0** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.15.1** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 CSV et JSON, archives, transcription et lecture à voix haute hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des

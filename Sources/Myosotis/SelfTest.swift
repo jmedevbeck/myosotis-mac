@@ -2789,6 +2789,91 @@ enum SelfTest {
         return document.write(to: url)
     }
 
+    /// A photo-like fixture: noise over a gradient, so lossless compression
+    /// has nothing to hold on to -- exactly what a real photo is to Flate.
+    private static func noisyPhoto(width: Int, height: Int, alpha: Bool) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.displayP3),
+              let ctx = CGContext(data: nil, width: width, height: height,
+                                  bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: alpha ? CGImageAlphaInfo.premultipliedLast.rawValue
+                                                    : CGImageAlphaInfo.noneSkipLast.rawValue),
+              let pixels = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        var seed: UInt32 = 12345
+        for y in 0..<height {
+            for x in 0..<width {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let noise = Int(seed >> 26)
+                let i = y * ctx.bytesPerRow + x * 4
+                pixels[i] = UInt8(min(255, x * 200 / width + noise))
+                pixels[i + 1] = UInt8(min(255, y * 200 / height + noise))
+                pixels[i + 2] = UInt8(min(255, 90 + noise * 2))
+                pixels[i + 3] = alpha ? (x < width / 2 ? 255 : 0) : 255
+            }
+        }
+        return ctx.makeImage()
+    }
+
+    private static func photoInPDFChecks(in root: URL) async {
+        guard let opaque = noisyPhoto(width: 2000, height: 1500, alpha: false),
+              let cutout = noisyPhoto(width: 800, height: 600, alpha: true) else {
+            check("photo de test pour le PDF", false)
+            return
+        }
+        func size(_ url: URL) -> Int {
+            (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        }
+        func hasJPEG(_ url: URL) -> Bool {
+            guard let data = try? Data(contentsOf: url) else { return false }
+            return data.range(of: Data("DCTDecode".utf8)) != nil
+        }
+
+        // Le HEIF n'a pas d'encodeur sur toutes les machines (la CI en est
+        // une) : sans lui, le cas est ignoré et le JPEG le remplace.
+        var photos: [(String, URL)] = []
+        let heic = root.appendingPathComponent("iphone.heic")
+        if write(opaque, to: heic, type: "public.heic") { photos.append(("HEIF", heic)) }
+        else {
+            skips += 1
+            say("  - photo HEIF → PDF : ignoré (pas d'encodeur HEIF sur cette machine)")
+        }
+        let jpeg = root.appendingPathComponent("photo.jpg")
+        if write(opaque, to: jpeg, type: "public.jpeg") { photos.append(("JPEG", jpeg)) }
+
+        // L'ancien chemin, pour comparer : l'image décodée dessinée telle
+        // quelle, donc rangée sans perte.
+        let lossless = root.appendingPathComponent("photo-sans-perte.pdf")
+        var box = CGRect(x: 0, y: 0, width: opaque.width, height: opaque.height)
+        if let context = CGContext(lossless as CFURL, mediaBox: &box, nil) {
+            context.beginPDFPage(nil)
+            context.draw(opaque, in: box)
+            context.endPDFPage()
+            context.closePDF()
+        }
+        let before = size(lossless)
+
+        for (name, photo) in photos {
+            let pdf = root.appendingPathComponent("photo-\(name).pdf")
+            guard PDFJobs.imagesToPDF([photo], paper: .fit, to: pdf) != nil else {
+                check("photo \(name) → PDF", false)
+                continue
+            }
+            let ratio = Double(size(pdf)) / Double(max(size(photo), 1))
+            check("photo \(name) → PDF en JPEG (\(size(pdf) / 1000) Ko contre "
+                  + "\(before / 1000) Ko sans perte, \(round(ratio * 10) / 10) × l'original)",
+                  hasJPEG(pdf) && size(pdf) * 3 < before)
+        }
+
+        let png = root.appendingPathComponent("detoure.png")
+        if write(cutout, to: png, type: "public.png") {
+            let pdf = root.appendingPathComponent("detoure.pdf")
+            if PDFJobs.imagesToPDF([png], paper: .fit, to: pdf) != nil {
+                check("une image détourée garde sa transparence (pas de JPEG)", !hasJPEG(pdf))
+            } else {
+                check("image détourée → PDF", false)
+            }
+        }
+    }
+
     private static func pdfChecks(image: URL, documents: [URL], in root: URL) async {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 
@@ -2824,6 +2909,11 @@ enum SelfTest {
         } else {
             check("estimation PDF disponible", false)
         }
+
+        // Une photo va dans le PDF en JPEG, pas pixel pour pixel : une photo
+        // HEIF d'iPhone de 2 Mo sortait en PDF de 25 Mo. Une image qui a une
+        // vraie transparence, elle, reste sans perte.
+        await photoInPDFChecks(in: root)
 
         // A long document has to paginate rather than clip.
         for document in documents {

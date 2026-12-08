@@ -97,7 +97,7 @@ enum PDFJobs {
 
         var pages = 0
         for url in urls {
-            guard let image = loadImage(url) else { continue }
+            guard let image = pageImage(url) else { continue }
             let pixel = CGSize(width: CGFloat(image.width), height: CGFloat(image.height))
 
             let page: CGRect
@@ -137,7 +137,7 @@ enum PDFJobs {
         }
         var pages = 0
         for url in urls {
-            guard let image = loadImage(url) else { continue }
+            guard let image = pageImage(url) else { continue }
             let pixel = CGSize(width: CGFloat(image.width), height: CGFloat(image.height))
             let page: CGRect
             let frame: CGRect
@@ -438,6 +438,59 @@ enum PDFJobs {
 
     /// Orientation-corrected, because a phone photo stores its rotation in EXIF
     /// and a PDF page has no EXIF to carry it.
+    /// The image as it goes on the page: a photo in JPEG.
+    ///
+    /// A decoded image drawn into a PDF is stored losslessly, pixel for
+    /// pixel. An iPhone HEIF of 2 MB came out as a 25 MB PDF that way. A PDF
+    /// cannot hold HEIF at all, so some growth is unavoidable, but JPEG at
+    /// 0.9 brings it back to 2-3 times the HEIF instead of forty. CoreGraphics
+    /// writes a JPEG-backed image into the PDF as it is (DCTDecode), colour
+    /// profile included -- Display P3 stays P3.
+    ///
+    /// An image with transparency is left lossless: JPEG has no alpha, and a
+    /// cut-out logo is not a photo.
+    private static func pageImage(_ url: URL) -> CGImage? {
+        guard let image = loadImage(url) else { return nil }
+        guard !hasTransparency(url, decoded: image) else { return image }
+        return jpegBacked(image) ?? image
+    }
+
+    static let photoQuality: CGFloat = 0.9
+
+    /// Asked of the file, not of the decoded image: ImageIO decodes a HEIF
+    /// photo with an alpha channel it never uses, so the decoded image says
+    /// « transparent » for every iPhone picture. What the file declares
+    /// wins; failing that, a photo format is taken as opaque.
+    static func hasTransparency(_ url: URL, decoded image: CGImage) -> Bool {
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any]
+            if let declared = properties?[kCGImagePropertyHasAlpha] as? Bool {
+                return declared
+            }
+            if let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
+               [UTType.jpeg, .heic, .heif, .rawImage].contains(where: type.conforms(to:)) {
+                return false
+            }
+        }
+        switch image.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast: return false
+        default: return true
+        }
+    }
+
+    static func jpegBacked(_ image: CGImage) -> CGImage? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image,
+                                   [kCGImageDestinationLossyCompressionQuality: photoQuality]
+                                    as CFDictionary)
+        guard CGImageDestinationFinalize(destination),
+              let source = CGImageSourceCreateWithData(data, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
     private static func loadImage(_ url: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               CGImageSourceGetCount(source) > 0 else { return nil }
