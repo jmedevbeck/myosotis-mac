@@ -117,22 +117,32 @@ enum ShelfStore {
     static var count: Int { urls.count }
 }
 
-// MARK: - The panel
+// MARK: - The drawer
 
-/// A small floating window listing what is on the shelf. Unlike the wheel it
-/// is an ordinary panel: it has to accept clicks, start drags of its own, and
-/// take drops.
+/// What is on the shelf, in a drawer that comes out of the edge of the
+/// screen where the tab lives: the same frosted glass, flush with the edge,
+/// rounded on the inside only. No title bar -- it is part of the tab, not a
+/// window of its own.
+///
+/// It accepts clicks, starts drags of its own, and takes drops.
 @MainActor
 final class ShelfController: NSObject {
 
+    static let width: CGFloat = 300
+
     private var panel: NSPanel?
     private var stack: NSStackView?
-    private var countLabel: NSTextField?
+    private var titleLabel: NSTextField?
+    private var badge: NSTextField?
+    private var totalLabel: NSTextField?
     private var clearButton: NSButton?
+    private var glass: NSVisualEffectView?
+    private var outline: EdgeOutline?
+    private var side: ShelfStore.Side = .right
 
     var isVisible: Bool { panel?.isVisible == true }
 
-    /// Where the panel is on screen, for the tab to know when the mouse has
+    /// Where the drawer is on screen, for the tab to know when the mouse has
     /// left both of them.
     var frame: NSRect? { isVisible ? panel?.frame : nil }
 
@@ -140,9 +150,12 @@ final class ShelfController: NSObject {
     /// does leaving it put it away again.
     private(set) var openedFromTab = false
 
+    private var fading = false
+    private var generation = 0
+
     override init() {
         super.init()
-        // Whoever changed the shelf, an open panel keeps up.
+        // Whoever changed the shelf, an open drawer keeps up.
         NotificationCenter.default.addObserver(
             forName: ShelfStore.didChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -154,74 +167,86 @@ final class ShelfController: NSObject {
         if isVisible { hide() } else { show() }
     }
 
+    /// From the menu: the drawer opens and stays until it is closed.
     func show() {
-        let panel = ensurePanel()
-        openedFromTab = false
-        fading = false
-        generation += 1
-        panel.alphaValue = 1
-        refresh()
-        panel.orderFrontRegardless()
+        open(level: nil, within: nil, pinned: true)
     }
 
     func hide() {
+        guard let panel, panel.isVisible else { return }
         openedFromTab = false
-        fading = false
-        generation += 1
-        panel?.orderOut(nil)
-        panel?.alphaValue = 1
+        close(panel)
     }
 
-    /// Slides the panel out from the edge tab, level with it.
+    /// From the tab: the drawer comes out level with it, and goes back in
+    /// when the mouse leaves.
     func slide(from tab: NSRect, side: ShelfStore.Side, within area: NSRect) {
+        open(level: tab.midY, within: area, pinned: false)
+    }
+
+    /// The reverse of `slide`.
+    func slideAway() {
+        guard let panel, panel.isVisible, openedFromTab, !fading else { return }
+        openedFromTab = false
+        close(panel)
+    }
+
+    /// The screen with the menu bar: the one the tab is on.
+    private static var screen: NSScreen? {
+        NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.main
+    }
+
+    private func open(level: CGFloat?, within area: NSRect?, pinned: Bool) {
         let panel = ensurePanel()
         generation += 1
-        if fading {
-            // Back on the tab while it was leaving: it stays.
+        if fading || panel.isVisible {
+            // Already out, or on its way back in: it stays, and a menu click
+            // turns a hovered drawer into one that stays.
             fading = false
-            openedFromTab = true
+            if pinned { openedFromTab = false }
             panel.animator().alphaValue = 1
             return
         }
-        if panel.isVisible { return }
+        guard let area = area ?? Self.screen?.visibleFrame else { return }
+        openedFromTab = !pinned
+        let side = ShelfStore.tabSide == .left ? ShelfStore.Side.left : .right
+        reshape(for: side)
         refresh()
-        openedFromTab = true
 
-        let size = panel.frame.size
-        let gap: CGFloat = 8
-        var target = NSRect(origin: .zero, size: size)
-        target.origin.x = side == .left ? tab.maxX + gap : tab.minX - gap - size.width
-        target.origin.y = tab.midY - size.height / 2
-        target.origin.y = max(area.minY + 4, min(target.origin.y, area.maxY - size.height - 4))
+        let height = idealHeight(maximum: area.height - 40)
+        var target = NSRect(x: side == .left ? area.minX : area.maxX - Self.width,
+                            y: (level ?? area.midY) - height / 2,
+                            width: Self.width, height: height)
+        target.origin.y = max(area.minY + 10, min(target.origin.y, area.maxY - height - 10))
 
-        // Starts tucked toward the edge and transparent, ends in place: the
-        // eye reads it as coming out of the tab.
+        // Out of the edge: it starts pushed back toward it and slides in.
         var start = target
-        start.origin.x += side == .left ? -28 : 28
+        start.origin.x += side == .left ? -40 : 40
         panel.setFrame(start, display: false)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.18
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            context.duration = 0.2
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
             panel.animator().setFrame(target, display: true)
             panel.animator().alphaValue = 1
         }
     }
 
-    /// The reverse of `slide`, quicker.
-    func slideAway() {
-        guard let panel, panel.isVisible, openedFromTab, !fading else { return }
-        openedFromTab = false
+    private func close(_ panel: NSPanel) {
         fading = true
         generation += 1
         let mine = generation
+        var end = panel.frame
+        end.origin.x += side == .left ? -30 : 30
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.12
+            context.duration = 0.14
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().setFrame(end, display: true)
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                // Brought back, or opened for good from the menu, meanwhile.
+                // Brought back meanwhile.
                 guard let self, self.generation == mine else { return }
                 self.fading = false
                 panel.orderOut(nil)
@@ -230,47 +255,113 @@ final class ShelfController: NSObject {
         })
     }
 
-    private var fading = false
-    private var generation = 0
+    /// Tall enough for every row, up to what the screen allows: past that,
+    /// the list scrolls.
+    private func idealHeight(maximum: CGFloat) -> CGFloat {
+        let rows = CGFloat(ShelfStore.count)
+        let chrome: CGFloat = 44 + 44 + 12
+        let wanted = rows == 0 ? 170 : chrome + rows * 35
+        return min(max(wanted, 150), min(maximum, 520))
+    }
 
-    /// Called when the interface language changes: the panel's own chrome was
-    /// built in the old language.
+    /// Called when the interface language changes.
     func relabel() {
-        panel?.title = L("Shelf")
+        titleLabel?.stringValue = L("Shelf")
+        clearButton.map(Self.styleClear)
         if isVisible { refresh() }
     }
 
-    /// Called after the wheel has parked something. Either the panel is open
-    /// and has to keep up, or the setting says to bring it up now.
+    /// Called after the wheel has parked something. Either the drawer is
+    /// open and has to keep up, or the setting says to bring it out now.
     func shelfDidChange() {
         if ShelfStore.autoOpen { show() } else { refreshIfVisible() }
     }
 
-    /// Called after the wheel has added something, so an open shelf keeps up.
     func refreshIfVisible() {
-        guard isVisible else { return }
+        guard isVisible, let panel else { return }
         refresh()
+        // The drawer follows its content: a row more, a row taller.
+        guard let area = Self.screen?.visibleFrame else { return }
+        let height = idealHeight(maximum: area.height - 40)
+        guard abs(panel.frame.height - height) > 1 else { return }
+        var frame = panel.frame
+        frame.origin.y += (frame.height - height) / 2
+        frame.size.height = height
+        frame.origin.y = max(area.minY + 10, min(frame.origin.y, area.maxY - height - 10))
+        panel.animator().setFrame(frame, display: true)
+    }
+
+    private func reshape(for side: ShelfStore.Side) {
+        guard side != self.side || glass?.maskImage == nil else { return }
+        self.side = side
+        glass?.maskImage = EdgeShape.mask(side: side, radius: 14)
+        outline?.side = side
     }
 
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
         let created = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 400),
-            styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel,
-                        .resizable],
+            contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 300),
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
-        created.title = L("Shelf")
         created.isFloatingPanel = true
         created.level = .floating
+        created.backgroundColor = .clear
+        created.isOpaque = false
+        created.hasShadow = true
         created.hidesOnDeactivate = false
         created.isReleasedWhenClosed = false
-        created.minSize = NSSize(width: 260, height: 220)
+        created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
 
         let drop = ShelfDropView()
-        drop.onDrop = { [weak self] urls in
-            ShelfStore.add(urls)
-            self?.refresh()
-        }
+        drop.onDrop = { urls in ShelfStore.add(urls) }
+
+        let glass = NSVisualEffectView()
+        glass.material = .popover
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        glass.maskImage = EdgeShape.mask(side: side, radius: 14)
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        self.glass = glass
+
+        let outline = EdgeOutline()
+        outline.radius = 14
+        outline.side = side
+        outline.translatesAutoresizingMaskIntoConstraints = false
+        self.outline = outline
+
+        // En-tête : l'icône, le nom, le nombre, et de quoi fermer.
+        let icon = NSImageView(image: NSImage(systemSymbolName: "tray.full.fill",
+                                              accessibilityDescription: nil) ?? NSImage())
+        icon.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
+        icon.contentTintColor = .secondaryLabelColor
+        icon.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = NSTextField(labelWithString: L("Shelf"))
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel = title
+
+        let badge = NSTextField(labelWithString: "")
+        badge.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        badge.textColor = .controlAccentColor
+        badge.alignment = .center
+        badge.wantsLayer = true
+        badge.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+        badge.layer?.cornerRadius = 9
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        self.badge = badge
+
+        let close = NSButton(title: "", target: self, action: #selector(closeClicked))
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L("Cancel"))
+        close.symbolConfiguration = .init(pointSize: 10, weight: .bold)
+        close.isBordered = false
+        close.contentTintColor = .tertiaryLabelColor
+        close.translatesAutoresizingMaskIntoConstraints = false
+
+        let topRule = NSBox()
+        topRule.boxType = .separator
+        topRule.translatesAutoresizingMaskIntoConstraints = false
 
         // La liste. Le document d'une vue défilante est posé depuis le bas
         // tant qu'il ne dit pas le contraire -- c'est tout ce qui collait les
@@ -294,44 +385,69 @@ final class ShelfController: NSObject {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
 
-        // Le pied de page reste dehors : il ne défile pas avec les fichiers,
-        // et il ne se retrouve plus au milieu de la liste.
-        let count = NSTextField(labelWithString: "")
-        count.font = .systemFont(ofSize: 11)
-        count.textColor = .secondaryLabelColor
-        count.translatesAutoresizingMaskIntoConstraints = false
-        countLabel = count
+        // Le pied de page reste dehors : il ne défile pas avec les fichiers.
+        let total = NSTextField(labelWithString: "")
+        total.font = .systemFont(ofSize: 11)
+        total.textColor = .tertiaryLabelColor
+        total.translatesAutoresizingMaskIntoConstraints = false
+        totalLabel = total
 
-        let clear = NSButton(title: L("Empty the shelf"), target: self,
-                             action: #selector(clearShelf))
-        clear.bezelStyle = .rounded
-        clear.controlSize = .small
+        let clear = NSButton(title: "", target: self, action: #selector(clearShelf))
+        clear.isBordered = false
+        Self.styleClear(clear)
         clear.translatesAutoresizingMaskIntoConstraints = false
         clearButton = clear
 
-        let rule = NSBox()
-        rule.boxType = .separator
-        rule.translatesAutoresizingMaskIntoConstraints = false
+        let bottomRule = NSBox()
+        bottomRule.boxType = .separator
+        bottomRule.translatesAutoresizingMaskIntoConstraints = false
 
-        drop.addSubview(scroll)
-        drop.addSubview(rule)
-        drop.addSubview(count)
-        drop.addSubview(clear)
+        drop.addSubview(glass)
+        for view in [icon, title, badge, close, topRule, scroll, bottomRule, total, clear,
+                     outline] as [NSView] {
+            drop.addSubview(view)
+        }
 
+        // Le contenu s'écarte un peu du bord de l'écran, vers l'œil.
+        let edgeInset: CGFloat = 4
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: drop.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: drop.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: drop.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: rule.topAnchor),
+            glass.topAnchor.constraint(equalTo: drop.topAnchor),
+            glass.bottomAnchor.constraint(equalTo: drop.bottomAnchor),
+            glass.leadingAnchor.constraint(equalTo: drop.leadingAnchor),
+            glass.trailingAnchor.constraint(equalTo: drop.trailingAnchor),
+            outline.topAnchor.constraint(equalTo: drop.topAnchor),
+            outline.bottomAnchor.constraint(equalTo: drop.bottomAnchor),
+            outline.leadingAnchor.constraint(equalTo: drop.leadingAnchor),
+            outline.trailingAnchor.constraint(equalTo: drop.trailingAnchor),
 
-            rule.leadingAnchor.constraint(equalTo: drop.leadingAnchor),
-            rule.trailingAnchor.constraint(equalTo: drop.trailingAnchor),
-            rule.bottomAnchor.constraint(equalTo: clear.topAnchor, constant: -8),
+            icon.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 14 + edgeInset),
+            icon.centerYAnchor.constraint(equalTo: drop.topAnchor, constant: 22),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 7),
+            title.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
+            badge.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 8),
+            badge.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
+            badge.heightAnchor.constraint(equalToConstant: 18),
+            badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 24),
+            close.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -14 - edgeInset),
+            close.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
 
-            count.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 12),
-            count.centerYAnchor.constraint(equalTo: clear.centerYAnchor),
-            clear.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -10),
-            clear.bottomAnchor.constraint(equalTo: drop.bottomAnchor, constant: -10),
+            topRule.topAnchor.constraint(equalTo: drop.topAnchor, constant: 43),
+            topRule.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 10),
+            topRule.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -10),
+
+            scroll.topAnchor.constraint(equalTo: topRule.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: edgeInset),
+            scroll.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -edgeInset),
+            scroll.bottomAnchor.constraint(equalTo: bottomRule.topAnchor),
+
+            bottomRule.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 10),
+            bottomRule.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -10),
+            bottomRule.bottomAnchor.constraint(equalTo: drop.bottomAnchor, constant: -40),
+
+            total.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 14 + edgeInset),
+            total.centerYAnchor.constraint(equalTo: drop.bottomAnchor, constant: -20),
+            clear.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -14 - edgeInset),
+            clear.centerYAnchor.constraint(equalTo: total.centerYAnchor),
 
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
@@ -344,9 +460,18 @@ final class ShelfController: NSObject {
         ])
 
         created.contentView = drop
-        created.center()
         panel = created
         return created
+    }
+
+    /// « Vider » as a link in the accent colour, not a push button: it is the
+    /// one action of the footer, and a button there would weigh more than the
+    /// files.
+    private static func styleClear(_ button: NSButton) {
+        button.attributedTitle = NSAttributedString(
+            string: L("Empty the shelf"),
+            attributes: [.foregroundColor: NSColor.controlAccentColor,
+                         .font: NSFont.systemFont(ofSize: 11.5, weight: .medium)])
     }
 
     private func refresh() {
@@ -354,9 +479,11 @@ final class ShelfController: NSObject {
         for view in stack.views { stack.removeView(view) }
 
         let urls = ShelfStore.urls
-        countLabel?.stringValue = urls.isEmpty
+        badge?.stringValue = urls.isEmpty ? "" : " \(urls.count) "
+        badge?.isHidden = urls.isEmpty
+        totalLabel?.stringValue = urls.isEmpty
             ? ""
-            : L("On the shelf · %d file(s)", urls.count)
+            : (SizeEstimator.sourceSize(urls) ?? L("On the shelf · %d file(s)", urls.count))
         clearButton?.isHidden = urls.isEmpty
 
         guard !urls.isEmpty else {
@@ -373,9 +500,8 @@ final class ShelfController: NSObject {
         }
 
         for url in urls {
-            let row = ShelfItemView(url: url, onRemove: { [weak self] in
+            let row = ShelfItemView(url: url, onRemove: {
                 ShelfStore.remove(url)
-                self?.refresh()
             })
             stack.addView(row, in: .top)
             // Sans ça chaque ligne garde sa largeur naturelle : la croix se
@@ -386,10 +512,27 @@ final class ShelfController: NSObject {
         }
     }
 
+    @objc private func closeClicked() { hide() }
+
     @objc private func clearShelf() {
         ShelfStore.clear()
-        refresh()
     }
+}
+
+/// The hairline around the drawer's glass, rounded where the glass is.
+final class EdgeOutline: NSView {
+    var side: ShelfStore.Side = .right { didSet { needsDisplay = true } }
+    var radius: CGFloat = 14 { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = EdgeShape.path(in: bounds.insetBy(dx: 0.5, dy: 0.5), side: side,
+                                  radius: radius)
+        NSColor.labelColor.withAlphaComponent(0.12).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 // MARK: - Views

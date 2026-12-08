@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 
 /// The shelf, one gesture away instead of two clicks in the menu bar.
 ///
@@ -242,9 +243,35 @@ final class ShelfTabController {
 
 // MARK: - The tab
 
+/// The shape the tab and the drawer share: a rounded rectangle with its
+/// screen side squared off, as if slid in from behind the edge.
+enum EdgeShape {
+    /// Stretchable: the cap insets keep the corners round whatever size the
+    /// tab or the drawer takes.
+    static func mask(side: ShelfStore.Side, radius r: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: r * 2 + 1, height: r * 2 + 1),
+                            flipped: false) { rect in
+            path(in: rect, side: side, radius: r).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
+        image.resizingMode = .stretch
+        return image
+    }
+
+    static func path(in rect: NSRect, side: ShelfStore.Side, radius r: CGFloat) -> NSBezierPath {
+        // Drawn wider than the rect on the screen side, then clipped by the
+        // window: only the inner corners show as round.
+        var shape = rect
+        shape.size.width += r
+        if side == .left { shape.origin.x -= r }
+        return NSBezierPath(roundedRect: shape, xRadius: r, yRadius: r)
+    }
+}
+
 /// Frosted glass with the count on it, flush with the screen edge and rounded
 /// on the inside only, like something slid in from behind the screen.
-private final class ShelfTabView: NSView {
+final class ShelfTabView: NSView {
 
     var onHover: ((Bool) -> Void)?
     var onClick: (() -> Void)?
@@ -262,7 +289,7 @@ private final class ShelfTabView: NSView {
         super.init(frame: frame)
         wantsLayer = true
 
-        glass.material = .hudWindow
+        glass.material = .popover
         glass.blendingMode = .behindWindow
         glass.state = .active
         glass.autoresizingMask = [.width, .height]
@@ -296,7 +323,7 @@ private final class ShelfTabView: NSView {
         self.mode = mode
         let radius = Self.radius(for: mode)
         if reshaped || radius != tint.radius || glass.maskImage == nil {
-            glass.maskImage = Self.mask(side: side, radius: radius)
+            glass.maskImage = EdgeShape.mask(side: side, radius: radius)
         }
         tint.side = side
         tint.radius = radius
@@ -332,31 +359,9 @@ private final class ShelfTabView: NSView {
         count.frame = NSRect(x: x, y: top - total, width: width, height: 16)
     }
 
-    /// A rounded rectangle with its outer side squared off, stretchable: the
-    /// cap insets keep the corners round whatever size the tab takes.
     /// The sliver an empty shelf leaves is too thin for the full rounding.
     static func radius(for mode: ShelfTabController.Mode) -> CGFloat {
         mode == .empty ? 4 : 10
-    }
-
-    static func mask(side: ShelfStore.Side, radius r: CGFloat) -> NSImage {
-        let image = NSImage(size: NSSize(width: r * 2 + 1, height: r * 2 + 1),
-                            flipped: false) { rect in
-            path(in: rect, side: side, radius: r).fill()
-            return true
-        }
-        image.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
-        image.resizingMode = .stretch
-        return image
-    }
-
-    static func path(in rect: NSRect, side: ShelfStore.Side, radius r: CGFloat) -> NSBezierPath {
-        // Drawn wider than the rect on the screen side, then clipped by the
-        // window: only the inner corners show as round.
-        var shape = rect
-        shape.size.width += r
-        if side == .left { shape.origin.x -= r }
-        return NSBezierPath(roundedRect: shape, xRadius: r, yRadius: r)
     }
 
     /// A flash of the accent colour: the file is in.
@@ -373,6 +378,11 @@ private final class ShelfTabView: NSView {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
     override func mouseUp(with event: NSEvent) { onClick?() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// One target: the icon and the number never stand in for the tab.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        frame.contains(point) ? self : nil
+    }
 
     // Drops
 
@@ -410,7 +420,7 @@ private final class TintView: NSView {
     var radius: CGFloat = 10 { didSet { needsDisplay = true } }
 
     override func draw(_ dirtyRect: NSRect) {
-        let path = ShelfTabView.path(in: bounds.insetBy(dx: 0.5, dy: 0.5), side: side,
+        let path = EdgeShape.path(in: bounds.insetBy(dx: 0.5, dy: 0.5), side: side,
                                      radius: radius)
         let lit = self.lit || flash
         if lit {
@@ -432,8 +442,17 @@ private final class TintView: NSView {
 
 /// What a shake brings up: a target right under the cursor, so the file does
 /// not have to travel to the edge.
+///
+/// Drawn to stand off whatever is behind it: a deep shadow of its own, and
+/// the accent ring around the card, outside it, not inside.
 @MainActor
 final class ShelfDropZone {
+
+    static let log = Logger(subsystem: "dev.local.myosotis", category: "shelf")
+
+    /// The card, and the margin around it that holds the ring and the shadow.
+    static let card = NSSize(width: 210, height: 136)
+    static let margin: CGFloat = 34
 
     var onShelved: (() -> Void)?
 
@@ -446,18 +465,22 @@ final class ShelfDropZone {
     func show(at point: NSPoint) {
         hideWork?.cancel()
         let panel = ensurePanel()
-        view?.state = .waiting
         view?.count = ShelfStore.count
-        let size = NSSize(width: 188, height: 128)
+        view?.state = .waiting
+        let size = NSSize(width: Self.card.width + Self.margin * 2,
+                          height: Self.card.height + Self.margin * 2)
         var frame = NSRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
                            width: size.width, height: size.height)
         if let area = (NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main)?
             .visibleFrame {
-            frame.origin.x = max(area.minX, min(frame.origin.x, area.maxX - size.width))
-            frame.origin.y = max(area.minY, min(frame.origin.y, area.maxY - size.height))
+            frame.origin.x = max(area.minX - Self.margin,
+                                 min(frame.origin.x, area.maxX - size.width + Self.margin))
+            frame.origin.y = max(area.minY - Self.margin,
+                                 min(frame.origin.y, area.maxY - size.height + Self.margin))
         }
+        Self.log.notice("zone: shown")
         // Comes in a size smaller and grows into place.
-        panel.setFrame(frame.insetBy(dx: 14, dy: 10), display: false)
+        panel.setFrame(frame.insetBy(dx: 16, dy: 12), display: false)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -473,7 +496,7 @@ final class ShelfDropZone {
     /// the release, so the zone waits a moment rather than vanishing under it.
     func dragEnded() {
         guard isVisible else { return }
-        let delay = view?.state == .shelved ? 0.7 : 0.35
+        let delay = view?.state == .shelved ? 0.9 : 0.5
         scheduleHide(after: delay)
     }
 
@@ -505,14 +528,18 @@ final class ShelfDropZone {
 
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
-        let created = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 188, height: 128),
+        let created = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 280, height: 200),
                               styleMask: [.borderless, .nonactivatingPanel],
                               backing: .buffered, defer: false)
         created.isFloatingPanel = true
-        created.level = .popUpMenu
+        // The same level as the drawer, which is known to take drops. The
+        // first version sat at the pop-up menu level.
+        created.level = .floating
         created.backgroundColor = .clear
         created.isOpaque = false
-        created.hasShadow = true
+        // Its own shadow, drawn in the margin: the window's is too faint to
+        // lift the card off a busy desktop.
+        created.hasShadow = false
         created.hidesOnDeactivate = false
         created.isReleasedWhenClosed = false
         created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -520,11 +547,13 @@ final class ShelfDropZone {
         let zone = DropZoneView(frame: created.contentLayoutRect)
         zone.autoresizingMask = [.width, .height]
         zone.onDrop = { [weak self] urls in
-            ShelfStore.add(urls)
+            let added = ShelfStore.add(urls)
+            Self.log.notice("zone: dropped \(urls.count), added \(added)")
             self?.view?.count = ShelfStore.count
+            self?.view?.already = added == 0
             self?.view?.state = .shelved
             self?.onShelved?()
-            self?.scheduleHide(after: 0.7)
+            self?.scheduleHide(after: 0.9)
         }
         created.contentView = zone
         view = zone
@@ -540,56 +569,72 @@ private final class DropZoneView: NSView {
     var onDrop: (([URL]) -> Void)?
     var state: State = .waiting { didSet { refresh() } }
     var count = 0 { didSet { refresh() } }
+    /// Dropped, but every file was already there: said, so the drop does not
+    /// look like it was ignored.
+    var already = false
 
+    private let decor = ZoneDecor()
+    private let card = NSView()
     private let glass = NSVisualEffectView()
-    private let border = ZoneBorder()
     private let icon = NSImageView()
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        glass.material = .hudWindow
+        let m = ShelfDropZone.margin
+
+        decor.autoresizingMask = [.width, .height]
+        decor.frame = bounds
+        addSubview(decor)
+
+        card.frame = bounds.insetBy(dx: m, dy: m)
+        card.autoresizingMask = [.width, .height]
+        addSubview(card)
+
+        glass.material = .popover
         glass.blendingMode = .behindWindow
         glass.state = .active
-        glass.maskImage = Self.roundMask(radius: 18)
+        glass.maskImage = Self.roundMask(radius: ZoneDecor.radius)
         glass.autoresizingMask = [.width, .height]
-        glass.frame = bounds
-        addSubview(glass)
-
-        border.autoresizingMask = [.width, .height]
-        border.frame = bounds
-        addSubview(border)
+        glass.frame = card.bounds
+        card.addSubview(glass)
 
         icon.imageScaling = .scaleProportionallyDown
-        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.font = .systemFont(ofSize: 14, weight: .semibold)
         title.alignment = .center
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = .secondaryLabelColor
         detail.alignment = .center
         for view in [icon, title, detail] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(view)
+            card.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            icon.centerXAnchor.constraint(equalTo: centerXAnchor),
-            icon.topAnchor.constraint(equalTo: topAnchor, constant: 22),
-            icon.widthAnchor.constraint(equalToConstant: 30),
-            icon.heightAnchor.constraint(equalToConstant: 30),
+            icon.centerXAnchor.constraint(equalTo: card.centerXAnchor),
+            icon.topAnchor.constraint(equalTo: card.topAnchor, constant: 22),
+            icon.widthAnchor.constraint(equalToConstant: 34),
+            icon.heightAnchor.constraint(equalToConstant: 34),
             title.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 8),
-            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
-            detail.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            detail.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            title.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 8),
+            title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -8),
+            detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 3),
+            detail.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 8),
+            detail.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -8),
         ])
         registerForDraggedTypes([.fileURL])
         refresh()
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The whole card is one target: no label or icon inside it gets to be
+    /// the view under the cursor instead.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        frame.contains(point) ? self : nil
+    }
+
     private func refresh() {
-        border.state = state
+        decor.state = state
         let symbol: String
         switch state {
         case .waiting:  symbol = "tray.and.arrow.down"
@@ -597,10 +642,14 @@ private final class DropZoneView: NSView {
         case .shelved:  symbol = "checkmark.circle.fill"
         }
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 26, weight: .medium))
-        icon.contentTintColor = state == .waiting ? .labelColor : .controlAccentColor
+            .withSymbolConfiguration(.init(pointSize: 28, weight: .medium))
+        icon.contentTintColor = .controlAccentColor
         title.stringValue = state == .shelved ? L("Shelved") : L("Drop to shelve")
-        detail.stringValue = count == 0 ? "" : L("On the shelf · %d file(s)", count)
+        if state == .shelved && already {
+            detail.stringValue = L("Already on the shelf · %d in all", count)
+        } else {
+            detail.stringValue = count == 0 ? "" : L("On the shelf · %d file(s)", count)
+        }
     }
 
     static func roundMask(radius r: CGFloat) -> NSImage {
@@ -615,11 +664,17 @@ private final class DropZoneView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard sender.draggingSource == nil,
-              !ShelfTabView.urls(from: sender).isEmpty else { return [] }
+        let urls = ShelfTabView.urls(from: sender)
+        ShelfDropZone.log.notice(
+            "zone: entered, own=\(sender.draggingSource != nil), files=\(urls.count)")
+        guard sender.draggingSource == nil, !urls.isEmpty else { return [] }
         if state != .shelved { state = .targeted }
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingSource == nil ? .copy : []
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -634,23 +689,46 @@ private final class DropZoneView: NSView {
     }
 }
 
-/// Dashed while waiting, solid accent once the file is over it.
-private final class ZoneBorder: NSView {
+/// Behind and around the card: a deep soft shadow that lifts it off the
+/// desktop, and the accent ring drawn outside its edge.
+private final class ZoneDecor: NSView {
+    static let radius: CGFloat = 18
     var state: DropZoneView.State = .waiting { didSet { needsDisplay = true } }
 
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 6, dy: 6),
-                                xRadius: 13, yRadius: 13)
-        path.lineWidth = state == .waiting ? 1.5 : 2.5
-        if state == .waiting {
-            path.setLineDash([6, 4], count: 2, phase: 0)
-            NSColor.labelColor.withAlphaComponent(0.35).setStroke()
-        } else {
-            NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-            path.fill()
-            NSColor.controlAccentColor.setStroke()
+        let m = ShelfDropZone.margin
+        let card = bounds.insetBy(dx: m, dy: m)
+        let cardPath = NSBezierPath(roundedRect: card, xRadius: Self.radius, yRadius: Self.radius)
+
+        // L'ombre : portée vers le bas, large et franche.
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.45)
+        shadow.shadowBlurRadius = 24
+        shadow.shadowOffset = NSSize(width: 0, height: -8)
+        shadow.set()
+        NSColor.windowBackgroundColor.setFill()
+        cardPath.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        // L'anneau, dehors : un écart de 4 pt entre la carte et lui.
+        let gap: CGFloat = state == .waiting ? 4 : 5
+        let ringRect = card.insetBy(dx: -gap, dy: -gap)
+        let ring = NSBezierPath(roundedRect: ringRect, xRadius: Self.radius + gap,
+                                yRadius: Self.radius + gap)
+        let accent = NSColor.controlAccentColor
+        if state != .waiting {
+            // Un halo derrière l'anneau quand le fichier est dessus.
+            let halo = NSBezierPath(roundedRect: ringRect.insetBy(dx: -3, dy: -3),
+                                    xRadius: Self.radius + gap + 3,
+                                    yRadius: Self.radius + gap + 3)
+            halo.lineWidth = 6
+            accent.withAlphaComponent(0.3).setStroke()
+            halo.stroke()
         }
-        path.stroke()
+        ring.lineWidth = state == .waiting ? 2.5 : 3.5
+        accent.setStroke()
+        ring.stroke()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
