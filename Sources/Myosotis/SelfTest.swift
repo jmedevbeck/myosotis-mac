@@ -2813,6 +2813,42 @@ enum SelfTest {
         return ctx.makeImage()
     }
 
+    /// Un Word dont l'espacement et la police viennent du style Normal :
+    /// AppKit les perd, DocxStyles doit les remettre.
+    private static func docxStyleChecks() {
+        let styles = """
+        <w:styles><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi"/>\
+        <w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>\
+        <w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>\
+        <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:pPr><w:spacing w:after="140"/>\
+        </w:pPr></w:style></w:styles>
+        """
+        let theme = #"<a:minorFont><a:latin typeface="Calibri"/></a:minorFont>"#
+        let document = #"<w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417"/>"#
+        let read = DocxStyles.parse(styles: styles, theme: theme, document: document)
+        check("docx : espace après du style Normal (7 pt)", read.spaceAfter == 7)
+        check("docx : interligne 1,15", abs((read.lineMultiple ?? 0) - 1.15) < 0.001)
+        check("docx : taille 11 pt", read.size == 11)
+        check("docx : police du thème", read.font == "Calibri")
+        check("docx : marges en points", abs((read.margins?.left ?? 0) - 70.85) < 0.01)
+
+        let times = NSFont(name: "Times-Roman", size: 12) ?? .systemFont(ofSize: 12)
+        let right = NSMutableParagraphStyle()
+        right.alignment = .right
+        right.paragraphSpacing = 3
+        let text = NSMutableAttributedString(string: "Un\nDeux\n", attributes: [.font: times])
+        text.addAttribute(.paragraphStyle, value: right, range: NSRange(location: 3, length: 5))
+        let out = read.apply(to: text)
+        let first = out.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        let second = out.attribute(.paragraphStyle, at: 3, effectiveRange: nil) as? NSParagraphStyle
+        let font = out.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        check("docx : espacement posé sur un paragraphe nu", first?.paragraphSpacing == 7)
+        check("docx : espacement propre au paragraphe gardé", second?.paragraphSpacing == 3)
+        check("docx : alignement gardé", second?.alignment == .right)
+        check("docx : plus de Times 12 par défaut",
+              font?.familyName != "Times" && font?.pointSize == 11)
+    }
+
     private static func photoInPDFChecks(in root: URL) async {
         guard let opaque = noisyPhoto(width: 2000, height: 1500, alpha: false),
               let cutout = noisyPhoto(width: 800, height: 600, alpha: true) else {
@@ -2914,6 +2950,7 @@ enum SelfTest {
         // HEIF d'iPhone de 2 Mo sortait en PDF de 25 Mo. Une image qui a une
         // vraie transparence, elle, reste sans perte.
         await photoInPDFChecks(in: root)
+        docxStyleChecks()
 
         // A long document has to paginate rather than clip.
         for document in documents {

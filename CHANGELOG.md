@@ -8,11 +8,36 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0 et 0.15.1. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1 et 0.15.2. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.15.2 — build 32 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.15.2)
+
+### Un Word en PDF perdait sa mise en page
+
+Une lettre Word devenait un PDF en Times 12, paragraphes collés, marges
+fixes. Le lecteur .docx de macOS ne garde que ce qui est écrit sur le texte
+lui-même ; tout ce qui vient des styles (police, taille, espace après chaque
+paragraphe, interligne du style Normal) disparaissait. La plupart des
+documents Word sont écrits ainsi.
+
+Myosotis lit maintenant les valeurs par défaut du document, le style Normal,
+les polices du thème et les marges de la page, et les remet là où le texte ne
+dit rien. Ce qu'un paragraphe précise lui-même (alignement, espacement) est
+gardé.
+
+Calibri, Cambria et les autres polices Office sont rangées dans Word, hors de
+portée des autres apps : quand Word est installé, Myosotis les emprunte le
+temps de la conversion. Sans Word, une police sans empattement remplace
+Calibri, plutôt que Times.
+
+Ce n'est pas un moteur de mise en page Word : en-têtes, pieds de page, styles
+de titres et tableaux complexes restent tels que macOS les lit.
 
 ---
 

@@ -168,9 +168,11 @@ enum PDFJobs {
         guard let text = readDocument(url), text.length > 0 else { return nil }
 
         let sheet = paper.size ?? CGSize(width: 595.276, height: 841.890)
-        let margin: CGFloat = 54                      // 0.75 inch
-        let frame = CGSize(width: sheet.width - margin * 2,
-                           height: sheet.height - margin * 2)
+        // A Word document brings its own margins; anything else gets 0.75 inch.
+        let word = isWord(url) ? DocxStyles.read(url).margins : nil
+        let inset = word ?? NSEdgeInsets(top: 54, left: 54, bottom: 54, right: 54)
+        let frame = CGSize(width: sheet.width - inset.left - inset.right,
+                           height: sheet.height - inset.top - inset.bottom)
 
         let storage = NSTextStorage(attributedString: text)
         let layout = NSLayoutManager()
@@ -202,7 +204,7 @@ enum PDFJobs {
 
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-            let origin = CGPoint(x: margin, y: margin)
+            let origin = CGPoint(x: inset.left, y: inset.top)
             layout.drawBackground(forGlyphRange: range, at: origin)
             layout.drawGlyphs(forGlyphRange: range, at: origin)
             NSGraphicsContext.restoreGraphicsState()
@@ -238,7 +240,7 @@ enum PDFJobs {
             url: url,
             options: [.documentType: autoDocumentType(url)].compactMapValues { $0 },
             documentAttributes: nil) {
-            return text
+            return isWord(url) ? DocxStyles.read(url).apply(to: text) : text
         }
         if let text = try? NSAttributedString(url: url, options: [:],
                                               documentAttributes: nil) {
@@ -253,6 +255,10 @@ enum PDFJobs {
             .font: NSFont.systemFont(ofSize: 11),
             .foregroundColor: NSColor.black
         ])
+    }
+
+    private static func isWord(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "docx"
     }
 
     /// Only forced where the extension is unambiguous; otherwise AppKit sniffs.
