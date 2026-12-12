@@ -8,11 +8,36 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1 et 0.15.2. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2 et 0.15.3. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.15.3 — build 33 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.15.3)
+
+### Document → PDF : la suite de la 0.15.2
+
+- **Titres Word.** Chaque paragraphe reprend maintenant son propre style,
+  avec ce dont il hérite : un « Titre 1 » garde sa taille, sa graisse, sa
+  couleur et sa police de titre au lieu de sortir en Times 12.
+- **En-têtes et pieds de page Word**, avec les numéros de page (« Page 2
+  sur 5 »). Le texte seulement, aligné comme dans Word ; pas les images ni
+  les formes.
+- **Orientation.** Une page Word en paysage reste en paysage. La taille, elle,
+  reste celle choisie dans la roue (A4, Letter, A5).
+- **Markdown.** Un .md était lu comme du texte brut : les `#` et les `**`
+  finissaient dans le PDF. Titres, gras, italique, listes, citations, code,
+  liens et tableaux simples sont maintenant mis en forme. Le Markdown vers
+  DOCX, RTF ou HTML en profite aussi.
+- **OpenDocument.** Vérifié : macOS lit bien les styles d'un .odt. Seul un
+  paragraphe sans style perdait le style par défaut du document ; il le
+  reprend.
+
+Toujours pas un moteur Word : images flottantes, colonnes, notes de bas de
+page et en-têtes différents pour pages paires et impaires ne sont pas repris.
 
 ---
 
