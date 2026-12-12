@@ -2813,40 +2813,123 @@ enum SelfTest {
         return ctx.makeImage()
     }
 
-    /// Un Word dont l'espacement et la police viennent du style Normal :
-    /// AppKit les perd, DocxStyles doit les remettre.
-    private static func docxStyleChecks() {
-        let styles = """
-        <w:styles><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi"/>\
-        <w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>\
-        <w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>\
-        <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:pPr><w:spacing w:after="140"/>\
-        </w:pPr></w:style></w:styles>
-        """
-        let theme = #"<a:minorFont><a:latin typeface="Calibri"/></a:minorFont>"#
-        let document = #"<w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417"/>"#
-        let read = DocxStyles.parse(styles: styles, theme: theme, document: document)
-        check("docx : espace après du style Normal (7 pt)", read.spaceAfter == 7)
-        check("docx : interligne 1,15", abs((read.lineMultiple ?? 0) - 1.15) < 0.001)
-        check("docx : taille 11 pt", read.size == 11)
-        check("docx : police du thème", read.font == "Calibri")
-        check("docx : marges en points", abs((read.margins?.left ?? 0) - 70.85) < 0.01)
+    /// Un Word dont la mise en page vient des styles et de la section :
+    /// AppKit la perd, DocxStyles doit la remettre.
+    private static let wordParts: [String: String] = {
+        let w = #"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#
+        let body = (1...90).map { "<w:p><w:r><w:t>Paragraphe \($0) du corps de la lettre, assez long pour remplir.</w:t></w:r></w:p>" }.joined()
+        return [
+            "[Content_Types].xml": #"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>"#,
+            "_rels/.rels": #"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#,
+            "word/_rels/document.xml.rels": #"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>"#,
+            "word/theme/theme1.xml": #"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:majorFont><a:latin typeface="Georgia"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>"#,
+            "word/styles.xml": "<w:styles \(w)>" + #"<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:pPr><w:spacing w:after="140"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="240"/></w:pPr><w:rPr><w:rFonts w:asciiTheme="majorHAnsi"/><w:b/><w:color w:val="2F5496"/><w:sz w:val="32"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Header"><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4536"/><w:tab w:val="right" w:pos="9072"/></w:tabs></w:pPr></w:style></w:styles>"#,
+            "word/header1.xml": "<w:hdr \(w)>" + #"<w:p><w:pPr><w:pStyle w:val="Header"/><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve">Page </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>9</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t xml:space="preserve"> sur </w:t></w:r><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>9</w:t></w:r></w:fldSimple></w:p></w:hdr>"#,
+            "word/document.xml": "<w:document \(w)><w:body>" + #"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Objet du courrier</w:t></w:r></w:p>"# + body + #"<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708"/></w:sectPr></w:body></w:document>"#,
+        ]
+    }()
+
+    /// Zips files into an archive, as Word and LibreOffice do.
+    private static func zip(_ parts: [String: String], to archive: URL, first: String? = nil) -> Bool {
+        let folder = archive.deletingPathExtension().appendingPathExtension("parts")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.removeItem(at: archive)
+        for (name, content) in parts {
+            let file = folder.appendingPathComponent(name)
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                     withIntermediateDirectories: true)
+            try? content.write(to: file, atomically: true, encoding: .utf8)
+        }
+        let names = (first.map { [$0] } ?? []) + parts.keys.filter { $0 != first }.sorted()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        process.currentDirectoryURL = folder
+        process.arguments = ["-q", "-X", archive.path] + names
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+
+    private static func docxStyleChecks(in root: URL) async {
+        let read = DocxStyles.parse { wordParts[$0] }
+        let normal = read.resolve(read.defaultStyle)
+        check("docx : espace après du style Normal (7 pt)", normal.after == 7)
+        check("docx : interligne 1,15", abs((normal.line ?? 0) - 1.15) < 0.001)
+        check("docx : taille 11 pt, police du thème", normal.size == 11 && normal.font == "Calibri")
+        let heading = read.resolve("Heading1")
+        check("docx : Titre 1 hérite de Normal et s'en distingue",
+              heading.bold == true && heading.size == 16 && heading.after == 7
+                && heading.before == 12 && heading.font == "Georgia")
+        check("docx : marges et orientation",
+              abs((read.margins?.left ?? 0) - 70.85) < 0.01 && read.landscape)
+        check("docx : en-tête avec ses numéros de page",
+              read.header.first?.text == "Page \(DocxStyles.pageToken) sur \(DocxStyles.pagesToken)")
 
         let times = NSFont(name: "Times-Roman", size: 12) ?? .systemFont(ofSize: 12)
         let right = NSMutableParagraphStyle()
         right.alignment = .right
         right.paragraphSpacing = 3
-        let text = NSMutableAttributedString(string: "Un\nDeux\n", attributes: [.font: times])
-        text.addAttribute(.paragraphStyle, value: right, range: NSRange(location: 3, length: 5))
+        let text = NSMutableAttributedString(
+            string: "Objet du courrier\nParagraphe 1 du corps de la lettre, assez long pour remplir.\nAilleurs\n",
+            attributes: [.font: times])
+        let second = NSRange(location: 18, length: 61)
+        text.addAttribute(.paragraphStyle, value: right, range: second)
         let out = read.apply(to: text)
-        let first = out.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-        let second = out.attribute(.paragraphStyle, at: 3, effectiveRange: nil) as? NSParagraphStyle
-        let font = out.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
-        check("docx : espacement posé sur un paragraphe nu", first?.paragraphSpacing == 7)
-        check("docx : espacement propre au paragraphe gardé", second?.paragraphSpacing == 3)
-        check("docx : alignement gardé", second?.alignment == .right)
-        check("docx : plus de Times 12 par défaut",
-              font?.familyName != "Times" && font?.pointSize == 11)
+        let title = out.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        let body = out.attribute(.font, at: 18, effectiveRange: nil) as? NSFont
+        let kept = out.attribute(.paragraphStyle, at: 18, effectiveRange: nil) as? NSParagraphStyle
+        let other = out.attribute(.paragraphStyle, at: 80, effectiveRange: nil) as? NSParagraphStyle
+        check("docx : titre en gras, 16 pt, en couleur",
+              title?.pointSize == 16 && NSFontManager.shared.traits(of: title!).contains(.boldFontMask)
+                && out.attribute(.foregroundColor, at: 0, effectiveRange: nil) != nil)
+        check("docx : corps en 11 pt, plus en Times", body?.pointSize == 11 && body?.familyName != "Times")
+        check("docx : ce que le paragraphe dit lui-même est gardé",
+              kept?.paragraphSpacing == 3 && kept?.alignment == .right)
+        check("docx : un paragraphe nu reçoit le style Normal", other?.paragraphSpacing == 7)
+
+        // De bout en bout : un vrai .docx, paysage, avec en-tête numéroté.
+        let docx = root.appendingPathComponent("styles-test.docx")
+        let pdf = root.appendingPathComponent("styles-test.pdf")
+        if zip(wordParts, to: docx), await MainActor.run(body: {
+            PDFJobs.documentToPDF(docx, paper: .a4, to: pdf) }) != nil,
+           let document = PDFDocument(url: pdf), document.pageCount >= 2,
+           let page = document.page(at: 1) {
+            let bounds = page.bounds(for: .mediaBox)
+            check("docx → PDF : la page reste en paysage", bounds.width > bounds.height)
+            check("docx → PDF : en-tête « Page 2 sur N » sur la page 2",
+                  page.string?.contains("Page 2 sur \(document.pageCount)") == true)
+        } else {
+            check("docx → PDF : document de test converti", false)
+        }
+
+        // Markdown : plus de # ni de ** dans le PDF.
+        if let md = MarkdownText.render("# Titre\n\nDu **gras** et de l'*italique*.\n\n- un\n- deux\n") {
+            let size = (md.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize
+            check("markdown : balises retirées", !md.string.contains("#") && !md.string.contains("**"))
+            check("markdown : titre en grand, puces", size == 22 && md.string.contains("•\tun"))
+        } else {
+            check("markdown lu", false)
+        }
+
+        // OpenDocument : un paragraphe sans style reprend le style par défaut.
+        let odt = root.appendingPathComponent("styles-test.odt")
+        let office = #"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2""#
+        let parts = [
+            "mimetype": "application/vnd.oasis.opendocument.text",
+            "META-INF/manifest.xml": #"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/></manifest:manifest>"#,
+            "styles.xml": "<office:document-styles \(office)>" + #"<office:styles><style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.5cm"/><style:text-properties fo:font-size="11pt"/></style:default-style></office:styles></office:document-styles>"#,
+            "content.xml": "<office:document-content \(office)>" + #"<office:body><office:text><text:p>Sans style.</text:p></office:text></office:body></office:document-content>"#,
+        ]
+        if zip(parts, to: odt, first: "mimetype"),
+           let raw = try? NSAttributedString(url: odt, options: [.documentType: NSAttributedString.DocumentType.openDocument],
+                                             documentAttributes: nil) {
+            let fixed = DocxStyles.readODT(odt).apply(to: raw)
+            let spacing = (fixed.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
+            let size = (fixed.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize
+            check("odt : paragraphe sans style mis au style par défaut", abs(spacing - 14.17) < 0.05 && size == 11)
+        } else {
+            check("odt de test lu", false)
+        }
     }
 
     private static func photoInPDFChecks(in root: URL) async {
@@ -2950,7 +3033,7 @@ enum SelfTest {
         // HEIF d'iPhone de 2 Mo sortait en PDF de 25 Mo. Une image qui a une
         // vraie transparence, elle, reste sans perte.
         await photoInPDFChecks(in: root)
-        docxStyleChecks()
+        await docxStyleChecks(in: root)
 
         // A long document has to paginate rather than clip.
         for document in documents {

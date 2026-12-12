@@ -165,12 +165,14 @@ enum PDFJobs {
     /// tables come through, floating objects and exotic layout do not.
     @MainActor
     static func documentToPDF(_ url: URL, paper: Paper, to output: URL) -> URL? {
-        guard let text = readDocument(url), text.length > 0 else { return nil }
+        let styles = documentStyles(url)
+        guard let text = readDocument(url, styles: styles), text.length > 0 else { return nil }
 
-        let sheet = paper.size ?? CGSize(width: 595.276, height: 841.890)
+        var sheet = paper.size ?? CGSize(width: 595.276, height: 841.890)
+        // A Word page keeps its orientation; the paper chosen sets the size.
+        if styles?.landscape == true { sheet = CGSize(width: sheet.height, height: sheet.width) }
         // A Word document brings its own margins; anything else gets 0.75 inch.
-        let word = isWord(url) ? DocxStyles.read(url).margins : nil
-        let inset = word ?? NSEdgeInsets(top: 54, left: 54, bottom: 54, right: 54)
+        let inset = styles?.margins ?? NSEdgeInsets(top: 54, left: 54, bottom: 54, right: 54)
         let frame = CGSize(width: sheet.width - inset.left - inset.right,
                            height: sheet.height - inset.top - inset.bottom)
 
@@ -194,7 +196,7 @@ enum PDFJobs {
         var box = CGRect(origin: .zero, size: sheet)
         guard let context = CGContext(output as CFURL, mediaBox: &box, nil) else { return nil }
 
-        for container in containers {
+        for (index, container) in containers.enumerated() {
             let range = layout.glyphRange(for: container)
             context.beginPDFPage(nil)
             context.saveGState()
@@ -207,6 +209,7 @@ enum PDFJobs {
             let origin = CGPoint(x: inset.left, y: inset.top)
             layout.drawBackground(forGlyphRange: range, at: origin)
             layout.drawGlyphs(forGlyphRange: range, at: origin)
+            styles?.drawBands(page: index + 1, of: containers.count, sheet: sheet, inset: inset)
             NSGraphicsContext.restoreGraphicsState()
 
             context.restoreGState()
@@ -235,12 +238,20 @@ enum PDFJobs {
     /// AppKit guesses the format from the file. Plain text that it refuses
     /// (an unusual encoding, say) is retried by hand before giving up.
     @MainActor
-    private static func readDocument(_ url: URL) -> NSAttributedString? {
+    private static func readDocument(_ url: URL,
+                                     styles: DocxStyles?? = nil) -> NSAttributedString? {
+        let ext = url.pathExtension.lowercased()
+        if ext == "md" || ext == "markdown",
+           let data = try? Data(contentsOf: url),
+           let source = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1),
+           let text = MarkdownText.render(source) {
+            return text
+        }
         if let text = try? NSAttributedString(
             url: url,
             options: [.documentType: autoDocumentType(url)].compactMapValues { $0 },
             documentAttributes: nil) {
-            return isWord(url) ? DocxStyles.read(url).apply(to: text) : text
+            return (styles ?? documentStyles(url))?.apply(to: text) ?? text
         }
         if let text = try? NSAttributedString(url: url, options: [:],
                                               documentAttributes: nil) {
@@ -257,8 +268,13 @@ enum PDFJobs {
         ])
     }
 
-    private static func isWord(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == "docx"
+    /// What AppKit's reader loses from a Word or OpenDocument file.
+    private static func documentStyles(_ url: URL) -> DocxStyles? {
+        switch url.pathExtension.lowercased() {
+        case "docx": return DocxStyles.read(url)
+        case "odt":  return DocxStyles.readODT(url)
+        default:     return nil
+        }
     }
 
     /// Only forced where the extension is unambiguous; otherwise AppKit sniffs.
@@ -269,7 +285,7 @@ enum PDFJobs {
         case "rtf":           return .rtf
         case "odt":           return .openDocument
         case "html", "htm":   return .html
-        case "txt", "text", "md": return .plain
+        case "txt", "text", "md", "markdown": return .plain
         default:              return nil
         }
     }
