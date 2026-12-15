@@ -3,7 +3,7 @@
 Un convertisseur de fichiers qui tient dans une roue. Tu glisses un fichier, tu
 tiens une touche, une roue s'ouvre sous la souris, tu relâches sur une pétale.
 
-**v0.15.3** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
+**v0.15.4** — images, RAW, vidéo, audio, séquences EXR/DPX, documents, PDF,
 CSV et JSON, archives, transcription et lecture à voix haute hors-ligne, deuxième anneau de réglages, taille de
 sortie annoncée avant de relâcher, le cœur qui rejoue la dernière action, la
 roue parcourue au clavier comme une carte, une étagère pour couper un glisser en deux, des
@@ -1253,3 +1253,6 @@ fourni sans garantie.
 ffmpeg n'est pas embarqué : il s'installe par Homebrew, chez l'utilisateur. Sa
 licence ne porte donc pas sur ce qui est distribué ici. Si un binaire finissait
 dans `vendor/`, ce ne serait plus vrai.
+
+L'icône du balai (« Vider ») vient de [UIcons by Flaticon](https://www.flaticon.com/uicons)
+(Regular Rounded, `fi-rr-broom`), sous la licence Flaticon, qui demande ce crédit.

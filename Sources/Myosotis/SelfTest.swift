@@ -1622,11 +1622,15 @@ enum SelfTest {
         // Sortir un fichier : une seule opération dans le masque, sinon c'est
         // le dossier d'arrivée qui décide, et le réglage ne veut plus rien dire.
         check("sortir un fichier le déplace, par défaut", ShelfStore.dragMoves == true)
-        check("et le masque ne propose que ça", ShelfStore.dragOperation == .move)
+        check("et le masque ne propose que ça, vers Finder",
+              ShelfStore.operation(intoFinder: true) == .move)
+        // Codex, Slack, Mail, un navigateur : une pièce jointe, jamais un
+        // déplacement. Avec .move seul, ils refusaient le dépôt.
+        check("vers une autre app, une copie", ShelfStore.operation(intoFinder: false) == .copy)
         ShelfStore.dragMoves = false
-        check("réglé sur copier, le masque suit", ShelfStore.dragOperation == .copy)
+        check("réglé sur copier, le masque suit", ShelfStore.operation(intoFinder: true) == .copy)
         check("et il ne propose pas aussi le déplacement",
-              !ShelfStore.dragOperation.contains(.move))
+              !ShelfStore.operation(intoFinder: true).contains(.move))
         ShelfStore.dragMoves = true
 
         shelfTabChecks()

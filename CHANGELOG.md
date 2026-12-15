@@ -8,11 +8,27 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2 et 0.15.3. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2, 0.15.3 et 0.15.4. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.15.4 — build 34 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.15.4)
+
+### L'étagère
+
+- **Glisser vers une app.** Un fichier glissé de l'étagère vers Codex,
+  ChatGPT, Slack, Mail ou un navigateur ne s'attachait pas. L'étagère ne
+  proposait que de *déplacer* le fichier, et ces apps n'acceptent qu'une
+  copie. Vers Finder, rien ne change : le réglage décide (déplacer par
+  défaut). Vers toute autre app, c'est une copie, et le fichier reste sur
+  l'étagère.
+- **AirDrop.** Un bouton en bas du tiroir envoie tous les fichiers de
+  l'étagère par AirDrop. Ils restent sur l'étagère.
+- **« Vider »**, plus court, avec une icône de balai (UIcons by Flaticon).
 
 ---
 

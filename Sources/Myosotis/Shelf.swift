@@ -38,9 +38,40 @@ enum ShelfStore {
         set { UserDefaults.standard.set(newValue, forKey: dragMovesKey) }
     }
 
-    /// The single operation offered to whoever receives the drag. Kept here
+    /// The single operation offered to whoever is under the mouse. Kept here
     /// rather than in the view so the self-test can read it.
-    static var dragOperation: NSDragOperation { dragMoves ? .move : .copy }
+    ///
+    /// The setting only speaks for Finder. Codex, Slack, Mail and browsers
+    /// take an attachment, never a move: offered `.move` alone they refused
+    /// the drop. They get a copy, and the file stays on the shelf.
+    static var dragOperation: NSDragOperation { operation(intoFinder: finderUnderMouse()) }
+
+    static func operation(intoFinder: Bool) -> NSDragOperation {
+        dragMoves && intoFinder ? .move : .copy
+    }
+
+    /// Whether the frontmost window under the mouse belongs to Finder (its
+    /// desktop included). Our own windows, the drag image among them, are
+    /// looked through.
+    static func finderUnderMouse() -> Bool {
+        guard let primary = NSScreen.screens.first else { return true }
+        let mouse = NSEvent.mouseLocation
+        let point = CGPoint(x: mouse.x, y: primary.frame.maxY - mouse.y)
+        let own = ProcessInfo.processInfo.processIdentifier
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                 kCGNullWindowID) as? [[String: Any]] ?? []
+        for window in windows {
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != own,
+                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let box = window[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: box), bounds.contains(point)
+            else { continue }
+            if window[kCGWindowOwnerName as String] as? String == "Window Server" { continue }
+            return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.finder"
+        }
+        // Nothing but the desktop under the mouse: that is Finder too.
+        return true
+    }
 
     /// Where the edge tab sits, or nowhere.
     enum Side: String, CaseIterable {
@@ -139,6 +170,7 @@ final class ShelfController: NSObject {
     private var totalLabel: NSTextField?
     private var clearButton: NSButton?
     private var dragAll: DragAllView?
+    private var airDrop: NSButton?
     private var glass: NSVisualEffectView?
     private var outline: EdgeOutline?
     private var side: ShelfStore.Side = .right
@@ -398,6 +430,22 @@ final class ShelfController: NSObject {
         dragAll.translatesAutoresizingMaskIntoConstraints = false
         self.dragAll = dragAll
 
+        // AirDrop for the whole shelf: the files go, and stay here too.
+        let airDrop = NSButton(title: "", target: self, action: #selector(sendViaAirDrop))
+        let airDropIcon = NSSharingService(named: .sendViaAirDrop)?.image
+            ?? NSImage(systemSymbolName: "dot.radiowaves.up.forward", accessibilityDescription: "AirDrop")
+        airDropIcon?.size = NSSize(width: 22, height: 22)
+        airDrop.image = airDropIcon
+        airDrop.imagePosition = .imageLeading
+        airDrop.imageHugsTitle = true
+        airDrop.attributedTitle = NSAttributedString(string: "AirDrop", attributes: [
+            .foregroundColor: Island.text, .font: NSFont.systemFont(ofSize: 11.5, weight: .medium)])
+        airDrop.isBordered = false
+        airDrop.toolTip = L("Send with AirDrop")
+        airDrop.setAccessibilityLabel(L("Send with AirDrop"))
+        airDrop.translatesAutoresizingMaskIntoConstraints = false
+        self.airDrop = airDrop
+
         let bottomRule = NSBox()
         bottomRule.boxType = .separator
         bottomRule.translatesAutoresizingMaskIntoConstraints = false
@@ -406,7 +454,7 @@ final class ShelfController: NSObject {
         // Le liseré et la teinte vont sous le contenu, sur le verre.
         drop.addSubview(outline)
         for view in [icon, title, badge, total, close, topRule, scroll, bottomRule, dragAll,
-                     clear] as [NSView] {
+                     airDrop, clear] as [NSView] {
             drop.addSubview(view)
         }
 
@@ -448,6 +496,8 @@ final class ShelfController: NSObject {
 
             dragAll.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 12 + edgeInset),
             dragAll.centerYAnchor.constraint(equalTo: drop.bottomAnchor, constant: -20),
+            airDrop.leadingAnchor.constraint(equalTo: dragAll.trailingAnchor, constant: 8),
+            airDrop.centerYAnchor.constraint(equalTo: dragAll.centerYAnchor),
             clear.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -14 - edgeInset),
             clear.centerYAnchor.constraint(equalTo: dragAll.centerYAnchor),
 
@@ -470,10 +520,83 @@ final class ShelfController: NSObject {
     /// to take least often, and on the island only what is alive gets aqua.
     private static func styleClear(_ button: NSButton) {
         button.attributedTitle = NSAttributedString(
-            string: L("Empty the shelf"),
+            string: L("Clear"),
             attributes: [.foregroundColor: Island.textSecondary,
                          .font: NSFont.systemFont(ofSize: 11, weight: .medium)])
+        button.image = broom
+        button.imagePosition = .imageLeading
+        button.imageHugsTitle = true
+        button.contentTintColor = Island.textSecondary
+        button.toolTip = L("Empty the shelf")
     }
+
+    /// The broom of Flaticon's UIcons (Regular Rounded, « fi-rr-broom »),
+    /// credited in the README. SF Symbols has none. Its outline is kept here,
+    /// in a unit square, rather than the whole icon font.
+    private static let broomOutline = """
+        M 0.986 0.955 Q 0.976 0.969 0.957 0.969 Q 0.939 0.969 0.928 0.955 L 0.724 0.754 L
+        0.71 0.767 Q 0.656 0.822 0.578 0.827 Q 0.499 0.832 0.438 0.788 Q 0.349 0.72 0.244
+        0.682 L 0.155 0.658 Q 0.111 0.645 0.077 0.616 Q 0.043 0.587 0.022 0.546 Q 0.002
+        0.505 0 0.461 Q -0.002 0.417 0.015 0.376 Q 0.08 0.219 0.222 0.124 Q 0.363 0.028
+        0.533 0.032 L 0.571 0.032 Q 0.584 0.032 0.595 0.038 Q 0.71 0.113 0.785 0.226 Q 0.86
+        0.338 0.881 0.474 Q 0.891 0.526 0.874 0.575 Q 0.857 0.624 0.819 0.658 L 0.785 0.693
+        L 0.986 0.897 Q 1 0.907 1 0.926 Q 1 0.945 0.986 0.955 Z M 0.557 0.117 L 0.533 0.117
+        Q 0.438 0.117 0.349 0.154 L 0.349 0.154 Q 0.462 0.212 0.533 0.314 L 0.557 0.348 Q
+        0.567 0.362 0.564 0.379 Q 0.56 0.396 0.545 0.406 Q 0.53 0.417 0.513 0.413 Q 0.496
+        0.41 0.486 0.396 L 0.462 0.365 Q 0.404 0.277 0.312 0.229 L 0.257 0.205 Q 0.193 0.25
+        0.148 0.314 Q 0.254 0.348 0.332 0.427 Q 0.346 0.44 0.346 0.458 Q 0.346 0.474 0.334
+        0.488 Q 0.322 0.502 0.303 0.502 Q 0.285 0.502 0.274 0.488 Q 0.199 0.417 0.104 0.389
+        L 0.097 0.406 Q 0.073 0.458 0.099 0.509 Q 0.124 0.56 0.179 0.577 L 0.268 0.601 Q
+        0.346 0.624 0.414 0.669 L 0.751 0.342 Q 0.683 0.205 0.557 0.117 Z M 0.796 0.488 Q
+        0.792 0.458 0.782 0.427 L 0.486 0.716 Q 0.52 0.74 0.56 0.74 Q 0.612 0.74 0.649 0.706
+        L 0.758 0.597 Q 0.782 0.577 0.792 0.548 Q 0.802 0.519 0.796 0.488 Z
+        """
+
+    private static let broom: NSImage = {
+        let image = NSImage(size: NSSize(width: 13, height: 13), flipped: false) { rect in
+            let path = NSBezierPath()
+            var numbers: [CGFloat] = []
+            var command: Character = "M"
+            func point(_ i: Int) -> NSPoint {
+                NSPoint(x: numbers[i] * rect.width, y: numbers[i + 1] * rect.height)
+            }
+            func flush() {
+                switch command {
+                case "M" where numbers.count == 2: path.move(to: point(0))
+                case "L" where numbers.count == 2: path.line(to: point(0))
+                case "Q" where numbers.count == 4:
+                    // AppKit has no quadratic curve before macOS 14: raise it.
+                    let start = path.currentPoint, control = point(0), end = point(2)
+                    path.curve(to: end,
+                               controlPoint1: NSPoint(x: start.x + (control.x - start.x) * 2 / 3,
+                                                      y: start.y + (control.y - start.y) * 2 / 3),
+                               controlPoint2: NSPoint(x: end.x + (control.x - end.x) * 2 / 3,
+                                                      y: end.y + (control.y - end.y) * 2 / 3))
+                case "C" where numbers.count == 6: path.curve(to: point(4), controlPoint1: point(0),
+                                                              controlPoint2: point(2))
+                case "Z": path.close()
+                default: break
+                }
+                numbers = []
+            }
+            for token in broomOutline.split(whereSeparator: { $0 == " " || $0 == "\n" }) {
+                if let value = Double(token) {
+                    numbers.append(CGFloat(value))
+                } else {
+                    flush()
+                    command = token.first ?? "M"
+                    if command == "Z" { flush() }
+                }
+            }
+            flush()
+            NSColor.black.setFill()
+            path.windingRule = .nonZero
+            path.fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
 
     private func refresh() {
         guard let stack else { return }
@@ -487,6 +610,7 @@ final class ShelfController: NSObject {
             : (SizeEstimator.sourceSize(urls) ?? L("On the shelf · %d file(s)", urls.count))
         clearButton?.isHidden = urls.isEmpty
         dragAll?.isHidden = urls.isEmpty
+        airDrop?.isHidden = urls.isEmpty
 
         guard !urls.isEmpty else {
             let empty = NSTextField(labelWithString:
@@ -515,6 +639,16 @@ final class ShelfController: NSObject {
     }
 
     @objc private func closeClicked() { hide() }
+
+    /// macOS's own AirDrop picker, with every file on the shelf. The shelf
+    /// panel never takes focus, so the app steps forward for the picker.
+    @objc private func sendViaAirDrop() {
+        let urls = ShelfStore.urls
+        guard !urls.isEmpty, let service = NSSharingService(named: .sendViaAirDrop),
+              service.canPerform(withItems: urls) else { NSSound.beep(); return }
+        NSApp.activate(ignoringOtherApps: true)
+        service.perform(withItems: urls)
+    }
 
     @objc private func clearShelf() {
         ShelfStore.clear()

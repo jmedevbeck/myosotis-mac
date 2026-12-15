@@ -191,6 +191,7 @@ enum Loc {
         // La fenêtre « Comment ça marche »
         "How it works…": "Comment ça marche…",
         "Dragging out moves the file": "Sortir un fichier le déplace",
+        "Send with AirDrop": "Envoyer par AirDrop",
         "How Myosotis works": "Comment marche Myosotis",
         "Myosotis converts a file where it already is. You never open it: you drag a file, hold a key, and a wheel opens under the mouse.":
             "Myosotis convertit un fichier là où il est déjà. On ne l'ouvre jamais : on glisse un fichier, on tient une touche, et une roue s'ouvre sous la souris.",
@@ -275,6 +276,7 @@ enum Loc {
         "Tick Myosotis in the list macOS just opened": "Coche Myosotis dans la liste que macOS vient d'ouvrir",
         "Move Myosotis to Applications, or it won't be found at login": "Mets Myosotis dans Applications, sinon elle ne sera pas trouvée au démarrage",
         "Empty the shelf": "Vider l'étagère",
+        "Clear": "Vider",
         "Edge tab": "Languette au bord de l'écran",
         "Left edge": "À gauche",
         "Right edge": "À droite",
