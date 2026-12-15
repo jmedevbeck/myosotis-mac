@@ -1253,3 +1253,6 @@ fourni sans garantie.
 ffmpeg n'est pas embarqué : il s'installe par Homebrew, chez l'utilisateur. Sa
 licence ne porte donc pas sur ce qui est distribué ici. Si un binaire finissait
 dans `vendor/`, ce ne serait plus vrai.
+
+L'icône du balai (« Vider ») vient de [UIcons by Flaticon](https://www.flaticon.com/uicons)
+(Regular Rounded, `fi-rr-broom`), sous la licence Flaticon, qui demande ce crédit.
