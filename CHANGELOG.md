@@ -8,11 +8,32 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2, 0.15.3 et 0.15.4. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2, 0.15.3, 0.15.4 et 0.15.5. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.15.5 — build 35 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.15.5)
+
+### ⇧-clic : la roue ne s'ouvre plus pendant une sélection
+
+Pour sélectionner plusieurs fichiers dans Finder, on clique sur l'un, puis
+⇧-clic sur un autre plus loin. Si la souris bougeait d'un pixel pendant le
+clic, macOS l'annonçait comme un glisser, Myosotis voyait « ⇧ + glisser » et
+ouvrait la roue. Avec, en prime, les fichiers du glisser *précédent*, encore
+dans le presse-papiers de glisser.
+
+Deux règles maintenant :
+
+- la roue ne s'ouvre que si un vrai glisser de fichiers a commencé pendant
+  ce clic-là ;
+- si ⇧ ou ⌃ était déjà enfoncé au moment du clic, la souris doit avoir fait
+  une vingtaine de points avant que la roue s'ouvre.
+
+Le geste habituel, glisser puis appuyer sur ⇧, ne change pas.
 
 ---
 
