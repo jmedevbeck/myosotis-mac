@@ -1264,6 +1264,17 @@ enum SelfTest {
     }
 
     private static func keyboardChecks() {
+        // ⇧-clic pour étendre une sélection : la roue ne doit pas s'ouvrir.
+        check("⇧-clic sans vrai glisser : pas de roue",
+              !DragMonitor.mayOpen(fileDrag: false, heldAtPress: true, travel: 2))
+        check("anciens fichiers du glisser précédent : pas de roue",
+              !DragMonitor.mayOpen(fileDrag: false, heldAtPress: false, travel: 200))
+        check("⇧ tenu au clic, petit tremblement : pas de roue",
+              !DragMonitor.mayOpen(fileDrag: true, heldAtPress: true, travel: 6))
+        check("⇧ tenu au clic, vrai glisser : la roue",
+              DragMonitor.mayOpen(fileDrag: true, heldAtPress: true, travel: 40))
+        check("glisser puis ⇧ : la roue, tout de suite",
+              DragMonitor.mayOpen(fileDrag: true, heldAtPress: false, travel: 3))
         func key(_ code: CGKeyCode) -> DragMonitor.Key? {
             guard let event = CGEvent(keyboardEventSource: nil,
                                       virtualKey: code, keyDown: true) else { return nil }

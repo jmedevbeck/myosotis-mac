@@ -45,6 +45,10 @@ final class DragMonitor {
     /// written to it since -- moving a window or selecting text does not.
     private var dragCountAtPress = 0
     private var fileDrag = false
+    /// Where the button went down, and whether a wheel key was already held
+    /// then: ⇧-click is how the Finder extends a selection.
+    private var pressLocation = CGPoint.zero
+    private var heldAtPress = false
     private var shake = ShakeDetector()
 
     var isRunning: Bool { tap != nil }
@@ -115,6 +119,8 @@ final class DragMonitor {
             phase = .idle
             urls = []
             dragCountAtPress = NSPasteboard(name: .drag).changeCount
+            pressLocation = event.location
+            heldAtPress = Self.ring(for: event.flags) != nil
             endFileDrag()
             shake.reset()
             return false
@@ -137,6 +143,8 @@ final class DragMonitor {
             return false
 
         case .flagsChanged:
+            // Let go and pressed again: that is a request, not a selection.
+            if Self.ring(for: event.flags) == nil { heldAtPress = false }
             switch phase {
             case .dragging:
                 tryOpen(at: event.location, flags: event.flags)
@@ -261,11 +269,30 @@ final class DragMonitor {
     }
 
     private func tryOpen(at location: CGPoint, flags: CGEventFlags) {
-        guard let ring = Self.ring(for: flags) else { return }
+        guard let ring = Self.ring(for: flags),
+              Self.mayOpen(fileDrag: fileDrag, heldAtPress: heldAtPress,
+                           travel: hypot(location.x - pressLocation.x,
+                                         location.y - pressLocation.y)) else { return }
         if urls.isEmpty { urls = Self.draggedFileURLs() }
         guard !urls.isEmpty else { return }
         phase = .wheelOpen
         onOpen?(location, urls, ring)
+    }
+
+    /// How far a drag that began with ⇧ or ⌃ already down has to go before
+    /// it is a drag and not a hand that trembled on a ⇧-click.
+    static let travelWithKeyHeld: CGFloat = 20
+
+    /// Whether this gesture may open the wheel.
+    ///
+    /// A mouse that moves a pixel while pressed sends drag events, even on a
+    /// plain ⇧-click that selects a second file. Two rules keep the wheel out
+    /// of that: a real file drag must have started in this very gesture (the
+    /// drag pasteboard changed since the button went down -- otherwise the
+    /// wheel opened on the files of the *previous* drag), and a key that was
+    /// already held at the click asks for some distance first.
+    static func mayOpen(fileDrag: Bool, heldAtPress: Bool, travel: CGFloat) -> Bool {
+        fileDrag && (!heldAtPress || travel >= travelWithKeyHeld)
     }
 
     /// Which ring a drag's modifiers ask for, or nil to stay out of the way.
