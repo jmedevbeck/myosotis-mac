@@ -72,6 +72,28 @@ enum Converter {
         return candidates.first { trustworthyTool(at: $0) }
     }()
 
+    /// The encoders this ffmpeg was built with, read once. Builds differ:
+    /// Homebrew's ffmpeg 9.1 has no libwebp, for one.
+    static let ffmpegEncoders: Set<String> = {
+        guard let path = ffmpegPath else { return [] }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["-hide_banner", "-encoders"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return [] }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        // Lines read « V....D libx264  description »: the name is the second word.
+        let lines = String(decoding: data, as: UTF8.self).split(separator: "\n")
+        return Set(lines.compactMap { line in
+            let words = line.split(separator: " ")
+            guard words.count >= 2, words[0].count == 6, !words[0].contains("=") else { return nil }
+            return String(words[1])
+        })
+    }()
+
     /// ffmpeg opens what its *input file* tells it to: a crafted playlist or
     /// concat list can name an http:// target and turn a local conversion into
     /// a fetch. The files here always come off the disk, so the list of

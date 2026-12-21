@@ -248,6 +248,12 @@ enum Ring: Equatable {
     private static func hasPreset(_ name: String) -> Bool { presets.contains(name) }
     private static var hasFFmpeg: Bool { Converter.ffmpegPath != nil }
 
+    /// ffmpeg is there *and* was built with this encoder. Homebrew's ffmpeg
+    /// 9.1 has no libwebp: the WEBP petal was offered and always failed.
+    private static func hasEncoder(_ name: String) -> Bool {
+        Converter.ffmpegEncoders.contains(name)
+    }
+
     // MARK: - Dispatch
 
     func petals(for kind: MediaKind) -> [Petal] {
@@ -346,7 +352,7 @@ enum Ring: Equatable {
               options: [
                 PetalOption(label: "90 %", action: .ffmpeg(ext: "webp", args: ["-q:v", "90"])),
                 PetalOption(label: "60 %", action: .ffmpeg(ext: "webp", args: ["-q:v", "60"]))],
-              enabled: hasFFmpeg),
+              enabled: hasEncoder("libwebp")),
     ]
 
     private static let imageTools: [Petal] = [
@@ -418,11 +424,11 @@ enum Ring: Equatable {
                 PetalOption(label: "crf 40", action: .ffmpeg(ext: "mp4", args: [
                     "-c:v", "libsvtav1", "-crf", "40", "-preset", "8",
                     "-c:a", "aac", "-b:a", "96k"]))],
-              enabled: hasFFmpeg),
+              enabled: hasEncoder("libsvtav1")),
         Petal(label: "WEBM", sub: "ffmpeg",
               action: .ffmpeg(ext: "webm", args: ["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0",
                                                   "-c:a", "libopus", "-b:a", "128k"]),
-              enabled: hasFFmpeg),
+              enabled: hasEncoder("libvpx-vp9") && hasEncoder("libopus")),
     ]
 
     private static let videoTools: [Petal] = [
@@ -449,15 +455,18 @@ enum Ring: Equatable {
         Petal(label: L("Audio only"), sub: "M4A",
               action: .avAudioOnly,
               enabled: hasPreset(AVAssetExportPresetAppleM4A)),
-        // Written by ImageIO, so it needs nothing installed. ffmpeg still builds
-        // a better palette, so it stays available as an option when it is there.
+        // Written by ImageIO, so it needs nothing installed. ffmpeg builds a
+        // better palette: when it is there, it writes all three. A third
+        // option « palette ffmpeg » did not fit in its tile.
         Petal(label: "GIF", sub: "12 / 640",
-              action: .animatedGIF(fps: 12, width: 640),
-              options: [PetalOption(label: "15 / 480", action: .animatedGIF(fps: 15, width: 480)),
-                        PetalOption(label: "10 / 320", action: .animatedGIF(fps: 10, width: 320))]
-                       + (hasFFmpeg ? [PetalOption(label: "palette ffmpeg",
-                                                   action: gif(fps: 12, width: 640))] : [])),
+              action: videoGIF(fps: 12, width: 640),
+              options: [PetalOption(label: "15 / 480", action: videoGIF(fps: 15, width: 480)),
+                        PetalOption(label: "10 / 320", action: videoGIF(fps: 10, width: 320))]),
     ] + transcriptionPetals
+
+    private static func videoGIF(fps: Int, width: Int) -> PetalAction {
+        hasFFmpeg ? gif(fps: fps, width: width) : .animatedGIF(fps: fps, width: width)
+    }
 
     private static func gif(fps: Int, width: Int) -> PetalAction {
         .ffmpeg(ext: "gif", args: [
@@ -477,7 +486,7 @@ enum Ring: Equatable {
                     "-c:a", "libmp3lame", "-b:a", "192k"])),
                 PetalOption(label: "128k", action: .ffmpeg(ext: "mp3", args: [
                     "-c:a", "libmp3lame", "-b:a", "128k"]))],
-              enabled: hasFFmpeg),
+              enabled: hasEncoder("libmp3lame")),
         Petal(label: "WAV", sub: L("PCM 24-bit"),
               action: .audioNative(format: .wav, bitrate: 0)),
         Petal(label: "AIFF", sub: L("PCM 24-bit"),
@@ -497,7 +506,7 @@ enum Ring: Equatable {
                     "-c:a", "libopus", "-b:a", "192k"])),
                 PetalOption(label: "96k", action: .ffmpeg(ext: "opus", args: [
                     "-c:a", "libopus", "-b:a", "96k"]))],
-              enabled: hasFFmpeg),
+              enabled: hasEncoder("libopus")),
     ]
 
     /// Two petals, same pair everywhere audio can be found. The default
@@ -543,11 +552,11 @@ enum Ring: Equatable {
                         PetalOption(label: L("2 s"), action: fades(2.0))],
               enabled: hasFFmpeg),
         Petal(label: "Denoise", sub: "ffmpeg",
-              action: .ffmpeg(ext: "wav", args: ["-af", "afftdn=nf=-25"]),
+              action: .ffmpeg(ext: "wav", args: ["-af", "afftdn=nr=12"]),
               options: [PetalOption(label: L("light"), action: .ffmpeg(ext: "wav", args: [
-                            "-af", "afftdn=nf=-15"])),
+                            "-af", "afftdn=nr=6"])),
                         PetalOption(label: L("strong"), action: .ffmpeg(ext: "wav", args: [
-                            "-af", "afftdn=nf=-35"]))],
+                            "-af", "afftdn=nr=24"]))],
               enabled: hasFFmpeg),
     ]
 
