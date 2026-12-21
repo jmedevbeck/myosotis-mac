@@ -140,6 +140,7 @@ enum SelfTest {
         say("")
         say("=== CLAVIER DANS LA ROUE ===")
         keyboardChecks()
+        await MainActor.run { wheelShieldChecks() }
         await navigationChecks()
         await heartChecks()
 
@@ -1261,6 +1262,16 @@ enum SelfTest {
         check("l'exigence de signature nomme l'identifiant et le certificat",
               Updater.requirement.contains("dev.local.myosotis")
                   && Updater.requirement.contains("certificate leaf"))
+    }
+
+    /// La roue fait écran : le glisser ne traverse plus vers Finder dessous.
+    @MainActor private static func wheelShieldChecks() {
+        let (wheelPanel, wheelView) = WheelController.makePanel()
+        check("la roue ne laisse plus passer la souris", !wheelPanel.ignoresMouseEvents)
+        check("son fond n'est pas tout à fait transparent (sinon il est traversé)",
+              (wheelPanel.backgroundColor.usingColorSpace(.deviceRGB)?.alphaComponent ?? 0) > 0)
+        check("elle prend les glisser de fichiers",
+              wheelView.registeredDraggedTypes.contains(.fileURL))
     }
 
     private static func keyboardChecks() {

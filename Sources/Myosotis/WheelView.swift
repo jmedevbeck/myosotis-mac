@@ -135,6 +135,21 @@ final class WheelView: NSView {
 
     override var isFlipped: Bool { false }
 
+    // MARK: Drag shield
+
+    /// Everything a drag from the Finder or another app may carry.
+    static let shieldedTypes: [NSPasteboard.PasteboardType] = [
+        .fileURL, .URL, .string, .tiff, .png, .pdf, .rtf, .html,
+        NSPasteboard.PasteboardType("NSFilenamesPboardType"),
+    ]
+
+    /// Over the wheel the drag is ours, and nothing is accepted: the choice
+    /// is made by the petal under the cursor and the release the tap catches.
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { [] }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { false }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { false }
+
     private var center: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
     private var step: CGFloat { petals.isEmpty ? 0 : (2 * .pi) / CGFloat(petals.count) }
 

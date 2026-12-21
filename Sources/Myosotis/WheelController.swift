@@ -479,6 +479,21 @@ final class WheelController {
 
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
+        let (panel, view) = Self.makePanel()
+        self.panel = panel
+        self.view = view
+        return panel
+    }
+
+    /// The wheel's window.
+    ///
+    /// It used to let the mouse through. The Finder's drag goes on underneath
+    /// the wheel until the release, so everything behind it kept reacting: a
+    /// folder sprang open under a petal, a sidebar item or a back button took
+    /// you elsewhere. Now the window takes the drag itself and refuses it, so
+    /// nothing behind the wheel sees the file while it is up. Hidden, it is
+    /// ordered out, and the Finder has its drag back.
+    static func makePanel() -> (NSPanel, WheelView) {
         let size = WheelView.diameter
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: size, height: size),
@@ -489,20 +504,20 @@ final class WheelController {
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
         panel.level = .popUpMenu
-        panel.backgroundColor = .clear
+        // Not quite clear: a pixel with no alpha at all is looked through, by
+        // drags as by clicks. This one cannot be seen.
+        panel.backgroundColor = NSColor(white: 0, alpha: 0.004)
         panel.isOpaque = false
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary,
                                     .fullScreenAuxiliary, .ignoresCycle]
 
         let view = WheelView(frame: NSRect(x: 0, y: 0, width: size, height: size))
         view.wantsLayer = true
+        view.registerForDraggedTypes(WheelView.shieldedTypes)
         panel.contentView = view
-
-        self.panel = panel
-        self.view = view
-        return panel
+        return (panel, view)
     }
 
     private func configureView(for ring: Ring) {
