@@ -8,11 +8,36 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2, 0.15.3, 0.15.4 et 0.15.5. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2, 0.15.3, 0.15.4, 0.15.5 et 0.15.6. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.15.6 — build 36 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.15.6)
+
+### La roue fait écran
+
+Quand la roue s'ouvre, le fichier glissé ne traverse plus vers ce qu'il y a
+derrière. Avant, la roue était transparente aux glissers : survoler un dossier
+ou la barre latérale de Finder à travers elle pouvait l'ouvrir, et changer de
+dossier sans le vouloir. La roue prend maintenant le glisser pour elle et le
+refuse ; quand elle se ferme, Finder le récupère.
+
+### ffmpeg : seulement les pétales qu'il sait faire
+
+Myosotis demande à ffmpeg la liste de ses encodeurs. WEBP, AV1, WEBM, MP3 et
+Opus n'apparaissent que si l'encodeur est là. Le ffmpeg de Homebrew n'a plus
+libwebp : la pétale WEBP proposait une conversion qui échouait.
+
+### Corrections
+
+- « Débruitage léger » échouait toujours : la valeur passée à ffmpeg était
+  hors limites. Les trois niveaux utilisent maintenant un réglage valide.
+- GIF : les options ne débordent plus de leur case. Le GIF passe par la
+  palette ffmpeg quand ffmpeg est là, sinon par macOS.
 
 ---
 
