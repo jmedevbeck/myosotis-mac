@@ -8,11 +8,34 @@ Deux choses à savoir pour lire ce fichier honnêtement :
   dépôt a été publié d'un coup ; les numéros se suivent dans l'ordre réel du
   travail, mais les dates de commit ne mesurent rien.
 - **Seules quelques versions ont une release GitHub** : 0.11.0, 0.11.1, 0.14.2,
-  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2, 0.15.3, 0.15.4, 0.15.5 et 0.15.6. Les autres n'ont existé que dans le dépôt. Elles sont marquées
+  0.14.3, 0.14.4, 0.14.5, 0.14.6, 0.14.7, 0.14.8, 0.15.0, 0.15.1, 0.15.2, 0.15.3, 0.15.4, 0.15.5, 0.15.6 et 0.15.7. Les autres n'ont existé que dans le dépôt. Elles sont marquées
   « non publiée ».
 
 Le numéro de build est celui de `CFBundleVersion` : c'est lui que le moteur de
 mise à jour compare, pas le numéro de version.
+
+---
+
+## 0.15.7 — build 37 · [release GitHub](https://github.com/jmedevbeck/myosotis-mac/releases/tag/v0.15.7)
+
+### Sélections multiples et dossiers
+
+- **Sélection mélangée** : le premier fichier décidait pour tous, et les
+  autres échouaient. Le type le plus fréquent décide maintenant ; les autres
+  fichiers sont laissés de côté, et la roue le dit.
+- **Dossier ordinaire** : la roue proposait JPG, PNG… et tout échouait. Elle
+  s'ouvre maintenant sur les fichiers du dossier, sans les sous-dossiers. ZIP
+  et les autres actions prennent le dossier lui-même. Si les originaux vont à
+  la Corbeille, ce sont les fichiers convertis qui y vont, pas le dossier.
+- **Plusieurs dossiers de séquence** : tous sont traités, plus seulement le
+  premier.
+
+### Corrections
+
+- La roue pouvait rester fermée pendant tout un glisser : macOS annonce le
+  glisser avant d'y mettre les fichiers, et Myosotis ne regardait qu'une fois.
+- Plus de taille fausse annoncée pour un dossier ; le plafond de « < 25 Mo »
+  compte toutes les vidéos de la sélection.
 
 ---
 
