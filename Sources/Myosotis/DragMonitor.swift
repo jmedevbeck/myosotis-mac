@@ -41,10 +41,7 @@ final class DragMonitor {
     private var phase: Phase = .idle
     private var mouseDown = false
     private var urls: [URL] = []
-    /// The drag pasteboard's count at the press. A file drag is one that has
-    /// written to it since -- moving a window or selecting text does not.
-    private var dragCountAtPress = 0
-    private var fileDrag = false
+    private var fileDrag = FileDragDetector()
     /// Where the button went down, and whether a wheel key was already held
     /// then: ⇧-click is how the Finder extends a selection.
     private var pressLocation = CGPoint.zero
@@ -118,10 +115,10 @@ final class DragMonitor {
             mouseDown = true
             phase = .idle
             urls = []
-            dragCountAtPress = NSPasteboard(name: .drag).changeCount
             pressLocation = event.location
             heldAtPress = Self.ring(for: event.flags) != nil
             endFileDrag()
+            fileDrag.press(count: NSPasteboard(name: .drag).changeCount)
             shake.reset()
             return false
 
@@ -132,7 +129,7 @@ final class DragMonitor {
             } else {
                 phase = .dragging
                 noticeFileDrag()
-                if fileDrag, ShelfStore.shakeToShelve,
+                if fileDrag.active, ShelfStore.shakeToShelve,
                    shake.feed(x: event.location.x,
                               at: ProcessInfo.processInfo.systemUptime) {
                     let location = event.location
@@ -147,6 +144,7 @@ final class DragMonitor {
             if Self.ring(for: event.flags) == nil { heldAtPress = false }
             switch phase {
             case .dragging:
+                noticeFileDrag()
                 tryOpen(at: event.location, flags: event.flags)
             case .wheelOpen:
                 if let ring = Self.ring(for: event.flags) {
@@ -252,28 +250,26 @@ final class DragMonitor {
     /// Cheap until the pasteboard actually changes: one integer compared per
     /// mouse move, and the URLs are only looked at once.
     private func noticeFileDrag() {
-        guard !fileDrag else { return }
+        guard !fileDrag.active else { return }
         let board = NSPasteboard(name: .drag)
-        guard board.changeCount != dragCountAtPress else { return }
-        dragCountAtPress = board.changeCount
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        guard board.canReadObject(forClasses: [NSURL.self], options: options) else { return }
-        fileDrag = true
+        guard fileDrag.feed(count: board.changeCount,
+                            at: ProcessInfo.processInfo.systemUptime,
+                            hasFiles: { !Self.fileURLs(on: board).isEmpty }) else { return }
         DispatchQueue.main.async { [weak self] in self?.onFileDrag?(true) }
     }
 
     private func endFileDrag() {
-        guard fileDrag else { return }
-        fileDrag = false
+        guard fileDrag.active else { return }
+        fileDrag.end()
         DispatchQueue.main.async { [weak self] in self?.onFileDrag?(false) }
     }
 
     private func tryOpen(at location: CGPoint, flags: CGEventFlags) {
         guard let ring = Self.ring(for: flags),
-              Self.mayOpen(fileDrag: fileDrag, heldAtPress: heldAtPress,
+              Self.mayOpen(fileDrag: fileDrag.active, heldAtPress: heldAtPress,
                            travel: hypot(location.x - pressLocation.x,
                                          location.y - pressLocation.y)) else { return }
-        if urls.isEmpty { urls = Self.draggedFileURLs() }
+        urls = Self.draggedFileURLs()
         guard !urls.isEmpty else { return }
         phase = .wheelOpen
         onOpen?(location, urls, ring)
@@ -316,13 +312,53 @@ final class DragMonitor {
     }
 
     /// The live drag pasteboard. Only file URLs are of interest.
-    static func draggedFileURLs() -> [URL] {
-        let pb = NSPasteboard(name: .drag)
+    static func draggedFileURLs() -> [URL] { fileURLs(on: NSPasteboard(name: .drag)) }
+
+    static func fileURLs(on pb: NSPasteboard) -> [URL] {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         guard let objects = pb.readObjects(forClasses: [NSURL.self], options: options) else {
             return []
         }
         return objects.compactMap { $0 as? URL }
+    }
+}
+
+/// Tells a file drag from every other press-and-move.
+///
+/// The files of the previous drag stay on the drag pasteboard, so what is on
+/// it proves nothing: its count has to have moved since the button went down.
+/// Moving a window or selecting text does not move it.
+///
+/// The count moves when the pasteboard is *cleared*, though, and the files are
+/// written after that without moving it again. Looking once, on the change,
+/// could fall in between, and the wheel then stayed shut for the whole drag.
+struct FileDragDetector {
+    /// How long after a change files may still turn up. Past it, the drag is
+    /// of something else, and asking on every mouse move would be waste.
+    static let patience: TimeInterval = 1
+
+    private(set) var active = false
+    private var count = 0
+    private var changedAt: TimeInterval?
+
+    mutating func press(count: Int) {
+        self.count = count
+        changedAt = nil
+        active = false
+    }
+
+    mutating func end() { active = false }
+
+    /// True exactly once, when the drag turns out to carry files.
+    mutating func feed(count: Int, at time: TimeInterval, hasFiles: () -> Bool) -> Bool {
+        guard !active else { return false }
+        if count != self.count {
+            self.count = count
+            changedAt = time
+        }
+        guard let changedAt, time - changedAt <= Self.patience, hasFiles() else { return false }
+        active = true
+        return true
     }
 }
 

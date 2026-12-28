@@ -98,7 +98,7 @@ final class SizeEstimator: @unchecked Sendable {
 
         case let .avSizeLimited(megabytes):
             // This one is enforced by AVFoundation, so it really is a ceiling.
-            return (megabytes * 1_000_000, .atMost)
+            return (megabytes * 1_000_000 * count, .atMost)
 
         case .avStripAudio:
             guard let bytes = await videoTrackBytes(first) else { return nil }
@@ -129,8 +129,8 @@ final class SizeEstimator: @unchecked Sendable {
             return (bytes, .exact)
 
         case .zip:
-            let total = urls.reduce(0) { $0 + fileSize($1) }
-            return total > 0 ? (total, .atMost) : nil
+            guard let total = totalSize(urls) else { return nil }
+            return (total, .atMost)
 
         default:
             // Movies from sequences, every ffmpeg path, and the plain actions:
@@ -273,10 +273,21 @@ final class SizeEstimator: @unchecked Sendable {
         return width * height
     }
 
+    /// nil as soon as there is a folder: its own size is a few bytes of
+    /// directory entry, and adding up a tree is no work for an open wheel.
+    private static func totalSize(_ urls: [URL]) -> Int? {
+        var total = 0
+        for url in urls {
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            if attributes?[.type] as? FileAttributeType == .typeDirectory { return nil }
+            total += (attributes?[.size] as? Int) ?? 0
+        }
+        return total > 0 ? total : nil
+    }
+
     /// The source size, for the hub, so the figures on the petals mean something.
     static func sourceSize(_ urls: [URL]) -> String? {
-        let total = urls.reduce(0) { $0 + fileSize($1) }
-        guard total > 0 else { return nil }
+        guard let total = totalSize(urls) else { return nil }
         return ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
     }
 }
