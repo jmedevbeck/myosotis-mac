@@ -18,7 +18,25 @@ enum SelfTest {
     /// empty: Myosotis writes beside the source and never touches it.
     private static var touchedSources: [String] = []
 
-    static func run(in directory: URL) async -> Int32 {
+    /// `--part N` runs one share of the test, so the shares can run side by
+    /// side: the whole of it is six minutes of mostly waiting. nil runs it all.
+    /// Part 5 reads the clipboard and switches language, which the others would
+    /// disturb: run it on its own, after them.
+    static let parts = 5
+    private static var part: Int?
+    private static func wants(_ number: Int) -> Bool { part == nil || part == number }
+
+    /// Which share fires the petals of a kind, split by measured time.
+    private static func share(of kind: MediaKind) -> Int {
+        switch kind {
+        case .pdf, .archive: return 1
+        case .video, .sequence: return 2
+        default: return 3
+        }
+    }
+
+    static func run(in directory: URL, part: Int? = nil) async -> Int32 {
+        self.part = part
         // The test runs under the same bundle id as the app, so it would read
         // the user's own preferences. Pin the one that could delete fixtures.
         Settings.isSelfTest = true
@@ -78,7 +96,7 @@ enum SelfTest {
 
         say("")
         say("=== GÉOMÉTRIE DE LA ROUE ===")
-        geometry(in: directory)
+        if wants(4) { geometry(in: directory) }
 
         var matrix: [(MediaKind, [URL])] = [(.image, [image]),
                                             (.video, [clip]),
@@ -97,7 +115,7 @@ enum SelfTest {
             failures += 1
         }
 
-        for (kind, fixtures) in matrix {
+        for (kind, fixtures) in matrix where wants(share(of: kind)) {
             say("")
             say("=== \(kind.label.uppercased()) — "
                 + fixtures.map(\.lastPathComponent).joined(separator: " + ") + " ===")
@@ -120,67 +138,87 @@ enum SelfTest {
 
         say("")
         say("=== VÉRIFICATIONS DE SORTIE ===")
-        await verify(image: image, tone: tone, in: directory.appendingPathComponent("checks"))
+        if wants(3) { await verify(image: image, tone: tone, in: directory.appendingPathComponent("checks")) }
 
         say("")
         say("=== PDF ===")
-        await pdfChecks(image: image, documents: documents,
-                        in: directory.appendingPathComponent("pdf"))
+        if wants(3) {
+            await pdfChecks(image: image, documents: documents,
+                            in: directory.appendingPathComponent("pdf"))
+        }
 
         say("")
         say("=== JUSTESSE DES ESTIMATIONS ===")
-        await accuracy(image: image, clip: clip, tone: tone,
-                       in: directory.appendingPathComponent("est"))
+        if wants(3) {
+            await accuracy(image: image, clip: clip, tone: tone,
+                           in: directory.appendingPathComponent("est"))
+        }
 
         say("")
         say("=== ICÔNES, PSD, GIF, ARCHIVES, RÉPÉTITION ===")
-        await newThings(image: image, archive: archive,
-                        in: directory.appendingPathComponent("nouveau"))
+        if wants(4) {
+            await newThings(image: image, archive: archive,
+                            in: directory.appendingPathComponent("nouveau"))
+        }
+
+        say("")
+        say("=== SÉLECTIONS MULTIPLES ET DOSSIERS ===")
+        if wants(4) {
+            dragDetectionChecks()
+            await selectionChecks(image: image, document: documents[0], pdfs: pdfs,
+                                  clip: clip, in: directory.appendingPathComponent("selection"))
+        }
 
         say("")
         say("=== CLAVIER DANS LA ROUE ===")
-        keyboardChecks()
-        await MainActor.run { wheelShieldChecks() }
-        await navigationChecks()
-        await heartChecks()
+        if wants(4) {
+            keyboardChecks()
+            await MainActor.run { wheelShieldChecks() }
+            await navigationChecks()
+            await heartChecks()
+        }
 
         say("")
         say("=== TRANSCRIPTION ===")
-        await speechChecks(in: directory.appendingPathComponent("parole"))
+        if wants(4) { await speechChecks(in: directory.appendingPathComponent("parole")) }
 
         say("")
         say("=== LECTURE À VOIX HAUTE ===")
-        await voiceChecks(documents: documents, pdfs: pdfs,
-                          in: directory.appendingPathComponent("voix"))
+        if wants(4) {
+            await voiceChecks(documents: documents, pdfs: pdfs,
+                              in: directory.appendingPathComponent("voix"))
+        }
 
         say("")
         say("=== CSV, JSON, DATA URI ===")
-        await dataChecks(image: image, in: directory.appendingPathComponent("donnees"))
+        if wants(5) { await dataChecks(image: image, in: directory.appendingPathComponent("donnees")) }
 
         say("")
         say("=== ÉTAGÈRE, RECETTES, DOSSIERS SURVEILLÉS ===")
-        await shelfAndFolders(image: image, in: directory.appendingPathComponent("etagere"))
+        if wants(4) { await shelfAndFolders(image: image, in: directory.appendingPathComponent("etagere")) }
 
         say("")
         say("=== MISE À JOUR ===")
-        updateChecks()
-        await MainActor.run { notesScrollChecks() }
+        if wants(4) {
+            updateChecks()
+            await MainActor.run { notesScrollChecks() }
+        }
 
         say("")
         say("=== LES DEUX LANGUES ===")
-        languageChecks()
+        if wants(5) { languageChecks() }
 
         say("")
         say("=== LE PRESSE-PAPIER ===")
-        await clipboardChecks(image, in: directory.appendingPathComponent("presse-papier"))
+        if wants(5) { await clipboardChecks(image, in: directory.appendingPathComponent("presse-papier")) }
 
         say("")
         say("=== PAGES WEB, RENDUES PAR WEBKIT ===")
-        await webChecks(in: directory.appendingPathComponent("web"))
+        if wants(4) { await webChecks(in: directory.appendingPathComponent("web")) }
 
         say("")
         say("=== OUVERTURE AU DÉMARRAGE ===")
-        await loginChecks()
+        if wants(4) { await loginChecks() }
 
         say("")
         // L'échelle de l'écran est dite à voix haute parce qu'elle a déjà
@@ -190,15 +228,15 @@ enum SelfTest {
         // si on ne sait pas sur quelle échelle il a tourné.
         let factor = NSScreen.main?.backingScaleFactor ?? 0
         say("=== DESSINS VECTORIELS (SVG) — écran \(factor)x ===")
-        await vectorChecks(in: directory.appendingPathComponent("vectoriel"))
+        if wants(4) { await vectorChecks(in: directory.appendingPathComponent("vectoriel")) }
 
         say("")
         say("=== LES DIX CONSTATS DE L'AUDIT ===")
-        await auditChecks(in: directory.appendingPathComponent("audit"))
+        if wants(4) { await auditChecks(in: directory.appendingPathComponent("audit")) }
 
         say("")
         say("=== LES ORIGINAUX ===")
-        originalsPolicy(in: directory.appendingPathComponent("corbeille"))
+        if wants(4) { originalsPolicy(in: directory.appendingPathComponent("corbeille")) }
         if touchedSources.isEmpty {
             check("aucun fichier source modifié ou supprimé", true)
         } else {
@@ -1262,6 +1300,146 @@ enum SelfTest {
         check("l'exigence de signature nomme l'identifiant et le certificat",
               Updater.requirement.contains("dev.local.myosotis")
                   && Updater.requirement.contains("certificate leaf"))
+    }
+
+    /// The start of a file drag, step by step as macOS really does it: the
+    /// pasteboard's count moves when it is *cleared*, the files come after, and
+    /// writing them does not move the count again.
+    private static func dragDetectionChecks() {
+        let board = NSPasteboard(name: .init("myosotis-selftest-drag"))
+        defer { board.releaseGlobally() }
+        func files() -> Bool { !DragMonitor.fileURLs(on: board).isEmpty }
+        let ten = (0..<10).map { URL(fileURLWithPath: "/tmp/f\($0).png") as NSURL }
+
+        // Les fichiers du glisser précédent traînent encore.
+        board.clearContents()
+        board.writeObjects(ten)
+        var watch = FileDragDetector()
+        watch.press(count: board.changeCount)
+        check("déplacer une fenêtre après un glisser de fichiers : pas un glisser de fichiers",
+              !(0..<50).contains { watch.feed(count: board.changeCount, at: Double($0) * 0.01,
+                                              hasFiles: files) } && !watch.active)
+
+        watch.press(count: board.changeCount)
+        board.clearContents()
+        let early = watch.feed(count: board.changeCount, at: 1.00, hasFiles: files)
+        board.writeObjects(ten)
+        let late = watch.feed(count: board.changeCount, at: 1.02, hasFiles: files)
+        check("presse-papiers vidé puis rempli : les fichiers sont vus quand ils arrivent",
+              !early && late && watch.active)
+        check("les 10 fichiers sont lus", DragMonitor.fileURLs(on: board).count == 10)
+
+        watch.press(count: board.changeCount)
+        board.clearContents()
+        board.setString("du texte", forType: .string)
+        check("glisser du texte : pas un glisser de fichiers",
+              !(0..<300).contains { watch.feed(count: board.changeCount, at: Double($0) * 0.01,
+                                               hasFiles: files) })
+    }
+
+    /// Ten files at once, folders, and selections that mix kinds.
+    private static func selectionChecks(image: URL, document: URL, pdfs: [URL],
+                                        clip: URL, in root: URL) async {
+        let fm = FileManager.default
+        try? fm.removeItem(at: root)
+        func fill(_ name: String, _ files: [(URL, Int)]) -> (URL, [URL]) {
+            let folder = root.appendingPathComponent(name)
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            var made: [URL] = []
+            for (source, count) in files {
+                for n in 0..<count {
+                    let copy = folder.appendingPathComponent(
+                        "\(source.deletingPathExtension().lastPathComponent)-\(n).\(source.pathExtension)")
+                    try? fm.copyItem(at: source, to: copy)
+                    made.append(copy)
+                }
+            }
+            return (folder, made)
+        }
+        func count(_ folder: URL, _ ext: String) -> Int {
+            ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
+                .filter { $0.hasSuffix("." + ext) }.count
+        }
+        func go(_ petal: Petal, _ urls: [URL]) async -> Converter.Outcome {
+            let selection = Selection.of(urls)
+            return await Converter.execute(petal, on: selection.targets(for: petal),
+                                           report: { _ in })
+        }
+
+        // --- Dix fichiers -------------------------------------------------
+        let (tenFolder, ten) = fill("dix", [(image, 10)])
+        let compress = Ring.tools.petals(for: Selection.of(ten).kind)[0]
+        var outcome = await go(compress, ten)
+        check("compresser 10 images en écrit 10 (\(outcome.message))",
+              outcome.done == 10 && outcome.failed == 0 && count(tenFolder, "jpg") == 10)
+
+        let zip = Petal(label: "ZIP", sub: nil, action: .zip)
+        outcome = await go(zip, ten)
+        let zipped = tenFolder.appendingPathComponent("dix.zip")
+        check("10 fichiers en ZIP : une archive de 10", outcome.failed == 0
+              && Archives.list(zipped)?.count == 10)
+
+        let (pdfFolder, tenPDF) = fill("dix-pdf", [(pdfs[0], 10)])
+        outcome = await go(Ring.tools.petals(for: .pdf)[0], tenPDF)
+        check("alléger 10 PDF en écrit 10 (\(outcome.message))",
+              outcome.done == 10 && count(pdfFolder, "pdf") == 20)
+
+        let (_, videos) = fill("trois-videos", [(clip, 3)])
+        outcome = await go(Ring.tools.petals(for: .video)[1], videos)
+        check("3 vidéos sous 25 Mo (\(outcome.message))",
+              outcome.done == 3 && outcome.failed == 0)
+
+        // --- Sélection mélangée -------------------------------------------
+        // Le PDF en premier : c'est lui qui décidait pour tout le monde.
+        let (_, mixed) = fill("melange", [(pdfs[0], 1), (image, 8), (document, 1)])
+        let selection = Selection.of(mixed)
+        check("8 images, 1 PDF, 1 texte : la roue des images", selection.kind == .image)
+        check("les 2 autres sont laissés de côté",
+              selection.files.count == 8 && selection.leftAside == 2)
+        outcome = await go(compress, mixed)
+        check("et les 8 images passent, sans échec",
+              outcome.done == 8 && outcome.failed == 0)
+        check("ZIP prend bien les 10", selection.targets(for: zip) == mixed)
+
+        // --- Dossiers -----------------------------------------------------
+        let (folder, _) = fill("photos", [(image, 4), (document, 1)])
+        let inside = Selection.of([folder])
+        check("un dossier de photos ouvre la roue des images", inside.kind == .image)
+        outcome = await go(compress, [folder])
+        check("et ses 4 photos sont compressées (\(outcome.message))",
+              outcome.done == 4 && outcome.failed == 0 && count(folder, "jpg") == 4)
+        check("ZIP prend le dossier lui-même", inside.targets(for: zip) == [folder])
+        outcome = await go(zip, [folder])
+        check("dossier en ZIP", outcome.failed == 0
+              && fm.fileExists(atPath: root.appendingPathComponent("photos.zip").path))
+
+        let empty = root.appendingPathComponent("vide")
+        try? fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        let nothing = Selection.of([empty])
+        check("un dossier vide n'ouvre que les actions",
+              nothing.kind == .other && Ring.convert.petals(for: .other).allSatisfy {
+                  $0.action.takesWholeSelection })
+        check("pas de taille annoncée pour un dossier", SizeEstimator.sourceSize([folder]) == nil)
+
+        // Deux plans déposés ensemble : le second était oublié sans un mot.
+        if let a = makeSequence(in: root, named: "plan-a"),
+           let b = makeSequence(in: root, named: "plan-b") {
+            let shots = [a.deletingLastPathComponent(), b.deletingLastPathComponent()]
+            outcome = await go(Ring.tools.petals(for: .sequence)[3], shots)
+            check("deux dossiers de séquence : les deux sont traités",
+                  Selection.of(shots).kind == .sequence && outcome.done == 2)
+        }
+
+        // La roue s'ouvre dans le rappel de la souris : un gros dossier ne doit
+        // pas la figer, macOS coupe l'écoute après une seconde.
+        let big = root.appendingPathComponent("gros")
+        try? fm.createDirectory(at: big, withIntermediateDirectories: true)
+        for n in 0..<3000 { fm.createFile(atPath: big.path + "/f\(n).jpg", contents: nil) }
+        let started = Date()
+        let bigSelection = Selection.of([big])
+        let took = Date().timeIntervalSince(started)
+        check("un dossier de 3000 fichiers s'ouvre vite (\(String(format: "%.0f", took * 1000)) ms)",
+              bigSelection.files.count == 3000 && took < 0.4)
     }
 
     /// La roue fait écran : le glisser ne traverse plus vers Finder dessous.
@@ -2812,7 +2990,10 @@ enum SelfTest {
 
         guard let page = PDFDocument(url: pageURL)?.page(at: 0) else { return false }
         document.insert(page, at: document.pageCount)
-        return document.write(to: url)
+        // Not `write(to:)`: it goes through a temporary file named after the
+        // document, and two parts running side by side both have a fixture-1.
+        guard let bytes = document.dataRepresentation() else { return false }
+        return (try? bytes.write(to: url)) != nil
     }
 
     /// A photo-like fixture: noise over a gradient, so lossless compression

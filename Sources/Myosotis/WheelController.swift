@@ -24,8 +24,8 @@ final class WheelController {
     private let estimator = SizeEstimator()
 
     private(set) var ring: Ring = .convert
-    private(set) var urls: [URL] = []
-    private(set) var kind: MediaKind = .other
+    private(set) var selection = Selection.of([])
+    private var kind: MediaKind { selection.kind }
     private(set) var isVisible = false
 
     // MARK: - Screen coordinates
@@ -42,9 +42,8 @@ final class WheelController {
     // MARK: - Showing
 
     func show(at cgPoint: CGPoint, urls: [URL], ring: Ring) {
-        self.urls = urls
+        self.selection = Selection.of(urls)
         self.ring = ring
-        self.kind = MediaKind.of(urls)
         let panel = ensurePanel()
         configureView(for: ring)
         reposition(panel, around: Self.cocoaPoint(from: cgPoint))
@@ -386,7 +385,7 @@ final class WheelController {
             Petal(label: $0.label, sub: nil, action: $0.action, enabled: petal.enabled)
         }
         view.clearOptionEstimates()
-        estimator.estimate(variants, urls: urls) { [weak view] slot, text in
+        estimator.estimate(variants, urls: selection.targets(for: petal)) { [weak view] slot, text in
             view?.setOptionEstimate(text, at: slot)
         }
     }
@@ -526,7 +525,9 @@ final class WheelController {
         view.theme = ThemeStore.theme
         view.corners = ThemeStore.corners
         view.petals = petals
-        view.ringTitle = "\(ring.title) · \(kind.label)"
+        // Nothing to convert in it: whatever the key, these are the actions.
+        let title = kind == .other ? Ring.actions.title : ring.title
+        view.ringTitle = "\(title) · \(kind.label)"
         view.caption = caption()
         view.repeatLabel = LastActions.label(for: kind)
         view.hubSelected = false
@@ -534,16 +535,29 @@ final class WheelController {
         view.selectedOption = nil
         view.expanded = nil
         view.clearEstimates()
-        estimator.estimate(petals, urls: urls) { [weak view] index, text in
+        estimator.estimate(petals, urls: worked) { [weak view] index, text in
             view?.setEstimate(text, at: index)
         }
     }
 
+    /// What the petals on show would work on: the actions take what was
+    /// dragged, the other two rings the files they can read.
+    private var worked: [URL] {
+        ring == .actions ? selection.original : selection.files
+    }
+
     private func caption() -> String {
-        if kind == .sequence, let sequence = FrameSequence.detect(from: urls) {
+        let urls = worked
+        if kind == .sequence, urls.count == 1,
+           let sequence = FrameSequence.detect(from: urls) {
             return "\(sequence.pattern) · \(sequence.count)"
         }
-        let name = urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) fichiers"
+        let name: String
+        if ring != .actions, selection.leftAside > 0 {
+            name = L("%d of %d files", urls.count, urls.count + selection.leftAside)
+        } else {
+            name = urls.count == 1 ? urls[0].lastPathComponent : L("%d files", urls.count)
+        }
         guard let size = SizeEstimator.sourceSize(urls) else { return name }
         return "\(name) · \(size)"
     }

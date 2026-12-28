@@ -137,6 +137,30 @@ enum Converter {
     private static func run(_ petal: Petal,
                             on urls: [URL],
                             report: @escaping Reporter) async -> Outcome {
+        // Several shots, one folder each: one after the other. Only the first
+        // used to be read, and nothing said so.
+        if petal.action.isSequence, urls.count > 1,
+           urls.allSatisfy({ (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?
+               .isDirectory == true }) {
+            var total = Outcome()
+            var messages: [String] = []
+            var consumed: [URL] = []
+            for shot in urls {
+                let one = await run(petal, on: [shot], report: report)
+                total.done += one.done
+                total.failed += one.failed
+                consumed += one.consumed ?? []
+                messages.append(one.message)
+            }
+            total.consumed = consumed
+            total.message = summary(total, verb: petal.label, lastOutput: nil,
+                                    total: total.done + total.failed)
+            // This one writes no file: what it says is the whole result.
+            if case .sequenceReport = petal.action {
+                total.message = messages.joined(separator: " — ")
+            }
+            return total
+        }
         switch petal.action {
 
         case let .image(type, quality, maxWidth, strip):

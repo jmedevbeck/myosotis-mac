@@ -645,9 +645,9 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         monitor.onCommit = { [weak self] point in
             guard let self else { return }
-            let urls = self.wheel.urls
-            guard let petal = self.wheel.commit(at: point), !urls.isEmpty else { return }
-            self.fire(petal, on: urls)
+            let selection = self.wheel.selection
+            guard let petal = self.wheel.commit(at: point) else { return }
+            self.fire(petal, on: selection)
         }
         monitor.onKey = { [weak self] key in
             guard let self else { return }
@@ -655,22 +655,29 @@ final class AppController: NSObject, NSApplicationDelegate {
                 self.wheel.handle(key: key)
                 return
             }
-            let urls = self.wheel.urls
-            guard let petal = self.wheel.commitSelection(), !urls.isEmpty else {
+            let selection = self.wheel.selection
+            guard let petal = self.wheel.commitSelection() else {
                 self.wheel.hide()
                 return
             }
-            self.fire(petal, on: urls)
+            self.fire(petal, on: selection)
         }
     }
 
-    private func fire(_ petal: Petal, on urls: [URL]) {
+    private func fire(_ petal: Petal, on selection: Selection) {
+        let urls = selection.targets(for: petal)
+        guard !urls.isEmpty else { return }
+        let aside = petal.action.takesWholeSelection ? 0 : selection.leftAside
         toast.show("\(petal.label)…", sticky: true)
         Converter.perform(
             petal,
             on: urls,
             report: { [weak self] text in self?.toast.show(text, sticky: true) },
-            completion: { [weak self] outcome in self?.toast.show(outcome.message) }
+            completion: { [weak self] outcome in
+                // Said, not hidden: the other kinds were dragged too.
+                self?.toast.show(outcome.message
+                    + (aside > 0 ? " · " + L("%d left aside", aside) : ""))
+            }
         )
     }
 }

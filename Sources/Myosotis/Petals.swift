@@ -258,11 +258,13 @@ enum Ring: Equatable {
 
     func petals(for kind: MediaKind) -> [Petal] {
         switch (self, kind) {
-        case (.actions, _):
+        // A folder with nothing readable in it, or a file of unknown kind: the
+        // image petals used to stand here, and every one of them failed.
+        case (.actions, _), (_, .other):
             return Self.actionPetals
-        case (.convert, .image), (.convert, .other):
+        case (.convert, .image):
             return Self.imageConvert
-        case (.tools, .image), (.tools, .other):
+        case (.tools, .image):
             return Self.imageTools
         case (.convert, .video):
             return Self.videoConvert
